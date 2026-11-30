@@ -3,9 +3,11 @@ import { describe, test, expect, beforeEach, vi } from 'vitest'
 import {
   createFuel,
   getAllFuels,
+  getAdminFuels,
   getFuelById,
   updateFuel,
-  deleteFuel
+  deleteFuel,
+  getAdminFuelById
 } from '#src/controllers/fuels-controller.js'
 
 import {
@@ -41,6 +43,7 @@ vi.mock('#src/common/helpers/certification.js', async (importOriginal) => {
 describe('fuels-controller', () => {
   let db
   let collection
+  let applicationsCollection
   let mockLogger
 
   beforeEach(() => {
@@ -58,8 +61,18 @@ describe('fuels-controller', () => {
       find: vi.fn()
     }
 
+    applicationsCollection = {
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({
+          toArray: vi.fn().mockResolvedValue([])
+        })
+      })
+    }
+
     db = {
-      collection: vi.fn().mockReturnValue(collection)
+      collection: vi.fn((name) =>
+        name === 'Applications' ? applicationsCollection : collection
+      )
     }
 
     generateNextId.mockReturnValue('8727-0001')
@@ -154,7 +167,6 @@ describe('fuels-controller', () => {
   describe('getAllFuels', () => {
     test('returns fuel summaries', async () => {
       const cursor = {
-        sort: vi.fn().mockReturnThis(),
         toArray: vi.fn().mockResolvedValue([
           {
             id: 'FUEL-001',
@@ -170,7 +182,7 @@ describe('fuels-controller', () => {
 
       collection.find.mockReturnValue(cursor)
 
-      const result = await getAllFuels(db, {}, mockLogger)
+      const result = await getAllFuels(db, mockLogger)
 
       expect(result.success).toBe(true)
       expect(result.data).toHaveLength(1)
@@ -178,16 +190,15 @@ describe('fuels-controller', () => {
       expect(result.data[0].id).toBe('FUEL-001')
     })
 
-    test('only returns live fuels', async () => {
+    test('only returns fuels visible to the public', async () => {
       collection.find.mockReturnValue({
-        sort: vi.fn().mockReturnThis(),
         toArray: vi.fn().mockResolvedValue([])
       })
 
-      await getAllFuels(db, {}, mockLogger)
+      await getAllFuels(db, mockLogger)
 
       expect(collection.find).toHaveBeenCalledWith({
-        $and: [{ fuelStatus: 'live' }]
+        isVisibleToPublic: true
       })
     })
 
@@ -200,10 +211,90 @@ describe('fuels-controller', () => {
         throw new Error('query failed')
       })
 
-      await expect(getAllFuels(db, {}, mockLogger)).rejects.toThrow(
-        'query failed'
+      await expect(getAllFuels(db, mockLogger)).rejects.toThrow('query failed')
+
+      expect(mockLogger.error).toHaveBeenCalled()
+    })
+  })
+
+  describe('getAdminFuels', () => {
+    test('returns paginated admin fuels with search, status filters, and complete application or legacy filtering', async () => {
+      const projectMock = vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([{ id: 'APP-COMPLETE' }])
+      })
+      applicationsCollection.find.mockReturnValue({
+        project: projectMock
+      })
+
+      const cursor = {
+        sort: vi.fn().mockReturnThis(),
+        skip: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        toArray: vi.fn().mockResolvedValue([
+          {
+            id: '2026-1',
+            brandName: 'Oak Briquettes',
+            fuelStatus: 'live'
+          }
+        ])
+      }
+
+      collection.find.mockReturnValue(cursor)
+      collection.countDocuments.mockResolvedValue(25)
+
+      const result = await getAdminFuels(
+        db,
+        {
+          query: 'Oak',
+          page: 2,
+          limit: 10,
+          statuses: ['live', 'pending']
+        },
+        mockLogger
       )
 
+      expect(applicationsCollection.find).toHaveBeenCalledWith({
+        status: 'complete'
+      })
+      expect(projectMock).toHaveBeenCalledWith({ id: 1, _id: 0 })
+      expect(collection.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          $or: [
+            { applicationId: { $in: ['APP-COMPLETE'] } },
+            { isLegacyRecord: true }
+          ],
+          $and: [{ $or: expect.any(Array) }],
+          fuelStatus: { $in: [expect.any(RegExp), expect.any(RegExp)] }
+        })
+      )
+      expect(cursor.skip).toHaveBeenCalledWith(10)
+      expect(cursor.limit).toHaveBeenCalledWith(10)
+      expect(result).toEqual({
+        success: true,
+        data: [
+          {
+            id: '2026-1',
+            brandName: 'Oak Briquettes',
+            status: 'live'
+          }
+        ],
+        pagination: {
+          page: 2,
+          limit: 10,
+          total: 25,
+          totalPages: 3
+        }
+      })
+    })
+
+    test('handles database errors', async () => {
+      collection.find.mockImplementation(() => {
+        throw new Error('admin query failed')
+      })
+
+      await expect(getAdminFuels(db, {}, mockLogger)).rejects.toThrow(
+        'admin query failed'
+      )
       expect(mockLogger.error).toHaveBeenCalled()
     })
   })
@@ -231,20 +322,9 @@ describe('fuels-controller', () => {
       const result = await getFuelById(db, 'FUEL-001', mockLogger)
 
       expect(result.success).toBe(true)
-      expect(result.data.certifiedCountries).toBe('England')
+      expect(result.data.authorisedIn).toBe('England')
       expect(result.data.lastUpdatedDate).toBe('2024-01-01')
       expect(result.data.fullAddress).toBe('1 Test Street')
-    })
-
-    test('only looks up live fuels', async () => {
-      collection.findOne.mockResolvedValue(null)
-
-      await getFuelById(db, 'FUEL-001', mockLogger)
-
-      expect(collection.findOne).toHaveBeenCalledWith({
-        id: 'FUEL-001',
-        fuelStatus: 'live'
-      })
     })
 
     test('returns not found', async () => {
@@ -373,133 +453,150 @@ describe('fuels-controller', () => {
     })
   })
 
-  describe('getAllFuels with search and pagination', () => {
-    test('returns search results with pagination', async () => {
-      const cursor = {
-        sort: vi.fn().mockReturnThis(),
-        skip: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([
-          {
-            id: 'FUEL-001',
-            brandName: 'Test Fuel',
-            companyName: 'Test Company',
-            fuelStatus: 'live',
-            englandCertification: {
-              lastCertifiedAt: '2024-01-01'
-            },
-            scotlandCertification: {
-              lastCertifiedAt: '2024-01-01'
-            },
-            walesCertification: {
-              lastCertifiedAt: '2024-01-01'
-            },
-            nIrelandCertification: {
-              lastCertifiedAt: '2024-01-01'
-            }
-          }
-        ])
-      }
+  describe('getAdminFuelById', () => {
+    const certified = (firstCertifiedAt) => ({
+      status: 'certified',
+      firstCertifiedAt,
+      lastCertifiedAt: '2026-03-01'
+    })
 
-      collection.find.mockReturnValue(cursor)
-      collection.countDocuments.mockResolvedValue(25)
+    beforeEach(() => {
+      mockLogger.warn = vi.fn()
+    })
 
-      const result = await getAllFuels(
-        db,
-        { query: 'test', page: 1, limit: 10 },
-        mockLogger
-      )
-
-      expect(result.success).toBe(true)
-      expect(result.data).toHaveLength(1)
-      expect(result.pagination).toEqual({
-        page: 1,
-        limit: 10,
-        total: 25,
-        totalPages: 3
+    test('returns the normalised admin fields for a live Manufacture fuel', async () => {
+      findCertified.mockReturnValueOnce(['England', 'Wales'])
+      collection.findOne.mockResolvedValue({
+        id: '7756-0001',
+        brandName: 'Cosytherm Briquettes',
+        applicationId: '1234-0307',
+        supplierType: 'Manufacture',
+        isVisibleToPublic: true,
+        fuelStatus: 'live',
+        technicalReview: { status: 'accepted' },
+        englandCertification: certified('2025-05-10'),
+        scotlandCertification: { status: 'uncertified' },
+        walesCertification: certified('2025-05-25'),
+        nIrelandCertification: { status: 'awaiting_decision' }
       })
 
-      // Verify the query was constructed correctly
-      expect(collection.find).toHaveBeenCalled()
-      const findCall = collection.find.mock.calls[0][0]
-      expect(findCall.$and[0]).toEqual({ fuelStatus: 'live' })
-      expect(findCall.$and[1].$or).toBeDefined()
+      const result = await getAdminFuelById(db, '7756-0001', mockLogger)
+
+      expect(db.collection).toHaveBeenCalledWith('Fuels')
+      expect(result).toEqual({
+        success: true,
+        data: {
+          id: '7756-0001',
+          name: 'Cosytherm Briquettes',
+          applicationId: '1234-0307',
+          supplierType: 'Manufacture',
+          status: 'live',
+          certifications: {
+            england: expect.objectContaining({
+              status: 'certified',
+              firstCertifiedAt: '2025-05-10'
+            }),
+            scotland: expect.objectContaining({
+              status: 'uncertified',
+              firstCertifiedAt: null
+            }),
+            wales: expect.objectContaining({
+              status: 'certified',
+              firstCertifiedAt: '2025-05-25'
+            }),
+            northernIreland: expect.objectContaining({
+              status: 'awaiting_decision',
+              firstCertifiedAt: null
+            })
+          },
+          canTogglePublicVisibility: true,
+          isVisibleToPublic: true,
+          isLegacyRecord: false,
+          technicalReview: { status: 'accepted' }
+        }
+      })
+      expect(mockLogger.warn).not.toHaveBeenCalled()
     })
 
-    test('handles empty search query', async () => {
-      const cursor = {
-        sort: vi.fn().mockReturnThis(),
-        skip: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([])
-      }
-
-      collection.find.mockReturnValue(cursor)
-      collection.countDocuments.mockResolvedValue(0)
-
-      const result = await getAllFuels(
-        db,
-        { query: '', page: 1, limit: 10 },
-        mockLogger
-      )
-
-      expect(result.success).toBe(true)
-      expect(result.data).toHaveLength(0)
-      expect(result.pagination.total).toBe(0)
-    })
-
-    test('respects pagination parameters', async () => {
-      const cursor = {
-        sort: vi.fn().mockReturnThis(),
-        skip: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([])
-      }
-
-      collection.find.mockReturnValue(cursor)
-      collection.countDocuments.mockResolvedValue(100)
-
-      await getAllFuels(db, { query: 'test', page: 3, limit: 20 }, mockLogger)
-
-      // Verify skip and limit were called correctly
-      expect(cursor.skip).toHaveBeenCalledWith(40) // (3-1) * 20
-      expect(cursor.limit).toHaveBeenCalledWith(20)
-    })
-
-    test('filters by live status only', async () => {
-      const cursor = {
-        sort: vi.fn().mockReturnThis(),
-        skip: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([])
-      }
-
-      collection.find.mockReturnValue(cursor)
-      collection.countDocuments.mockResolvedValue(0)
-
-      await getAllFuels(db, { query: 'test', page: 1, limit: 10 }, mockLogger)
-
-      const findCall = collection.find.mock.calls[0][0]
-      expect(findCall.$and[0]).toEqual({ fuelStatus: 'live' })
-    })
-
-    test('handles search errors', async () => {
-      collection.find.mockImplementation(() => {
-        throw new Error('search failed')
+    test('defaults missing fields and logs a missing status', async () => {
+      findCertified.mockReturnValueOnce([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-2'
       })
 
-      await expect(
-        getAllFuels(db, { query: 'fuel', page: 1, limit: 10 }, mockLogger)
-      ).rejects.toThrow('search failed')
+      const { data } = await getAdminFuelById(db, 'FUEL-2', mockLogger)
+
+      expect(data).toMatchObject({
+        name: '',
+        applicationId: null,
+        supplierType: null,
+        status: undefined,
+        canTogglePublicVisibility: false,
+        isVisibleToPublic: true,
+        isLegacyRecord: false,
+        technicalReview: null
+      })
+      expect(data.certifications.england).toMatchObject({
+        status: 'awaiting_decision',
+        firstCertifiedAt: null
+      })
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining('FUEL-2')
+      )
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('FUEL-2')
+      )
+    })
+
+    test('reports a hidden fuel as not visible', async () => {
+      findCertified.mockReturnValueOnce(['England'])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-3',
+        fuelStatus: 'hidden',
+        isVisibleToPublic: false
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-3', mockLogger)
+
+      expect(data.status).toBe('hidden')
+      expect(data.isVisibleToPublic).toBe(false)
+      expect(data.canTogglePublicVisibility).toBe(true)
+    })
+
+    test('returns not found', async () => {
+      collection.findOne.mockResolvedValue(null)
+
+      const result = await getAdminFuelById(db, 'missing', mockLogger)
+
+      expect(result).toEqual({
+        success: false,
+        message: 'Fuel not found',
+        notFound: true
+      })
+    })
+
+    test('logs and rethrows database errors', async () => {
+      collection.findOne.mockRejectedValue(new Error('db down'))
+
+      await expect(getAdminFuelById(db, 'FUEL-1', mockLogger)).rejects.toThrow(
+        'db down'
+      )
+      expect(mockLogger.error).toHaveBeenCalled()
+    })
+
+    test('requires a logger', async () => {
+      await expect(getAdminFuelById(db, 'FUEL-1')).rejects.toThrow(
+        'logger is required'
+      )
     })
   })
 
   describe('logger validation', () => {
     test.each([
+      () => getAdminFuels(db),
       () => getFuelById(db, '1'),
       () => updateFuel(db, '1', {}),
-      () => deleteFuel(db, '1'),
-      () => getAllFuels(db, { query: 'a' })
+      () => deleteFuel(db, '1')
     ])('throws when logger missing', async (fn) => {
       await expect(fn()).rejects.toThrow('logger is required')
     })
