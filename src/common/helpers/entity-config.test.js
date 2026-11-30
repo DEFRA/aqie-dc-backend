@@ -112,3 +112,72 @@ describe('country certification for Draft or empty statuses', () => {
     expect(appliance.scotlandCertification.status).toBe('new')
   })
 })
+
+describe('legacy fuels with actions', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  test('fuels config has buildActions function', () => {
+    const fuelConfig = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
+    expect(fuelConfig.buildActions).toBeDefined()
+    expect(typeof fuelConfig.buildActions).toBe('function')
+    expect(fuelConfig.buildActions.name).toBe('buildFuelActions')
+  })
+
+  test('fuels config uses id as uniqueKey', () => {
+    const fuelConfig = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
+    expect(fuelConfig.uniqueKey).toBe('id')
+  })
+
+  test('fuels generate actions with itemType=fuel', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    const { transform: fuelTransform, buildActions: buildFuelActions } =
+      ENTITY_CONFIG[ENTITY_TYPES.FUELS]
+
+    const fuelRow = {
+      'Fuel ID': 'F001',
+      'Manufacturer Name': 'Test Fuel Co',
+      'Manufacturer Address': '123 Main St',
+      'Brand Name': 'Premium Fuel',
+      'Fuel Name': 'Wood Pellets',
+      'Fuel Bagging': 'Bagged',
+      'Reviewed By (User)': 'John Smith <john@example.com>',
+      'Reviewer Approve Date': '2020-01-05',
+      'England Status': 'Published (600)',
+      'England Assigned Date': '2020-01-01',
+      'England Publish Date': '2020-01-05',
+      'England User': 'Jane Doe <jane@example.com>',
+      'Scotland Status': null,
+      'Wales Status': null,
+      'N Ireland Status': null
+    }
+
+    const fuel = fuelTransform(fuelRow)
+    const fuelWithId = { ...fuel, id: '2026-0001' }
+    const actions = buildFuelActions(fuelRow, fuelWithId)
+
+    // Verify fuel has technicalReview and certifications
+    expect(fuel.technicalReview).toBeDefined()
+    expect(fuel.technicalReview.status).toBe('accepted')
+    expect(fuel.englandCertification).toBeDefined()
+    expect(fuel.englandCertification.status).toBe('certified')
+
+    // Verify actions were created
+    expect(Array.isArray(actions)).toBe(true)
+    expect(actions.length).toBeGreaterThan(0)
+
+    // Verify all actions have fuel itemType
+    actions.forEach((action) => {
+      expect(action.itemType).toBe('fuel')
+      expect(action.itemId).toBe('2026-0001')
+      expect(action.action).toBeDefined()
+      expect(action.completedAt).toBeDefined()
+    })
+
+    // Should have both application-level and country-level actions
+    const actionTypes = actions.map((a) => a.action)
+    expect(actionTypes).toContain('acceptedAtApplication')
+    expect(actionTypes).toContain('sentForCertification')
+    expect(actionTypes).toContain('certified')
+  })
+})

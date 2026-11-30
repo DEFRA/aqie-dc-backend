@@ -28,8 +28,18 @@ export const ENTITY_CONFIG = {
   [ENTITY_TYPES.FUELS]: {
     collectionName: 'Fuels',
     defaultSheetName: 'Fuels',
-    uniqueKey: 'fuelId',
+    uniqueKey: 'id',
+    // For fuels: extract numeric part from Excel fuel ID, subtract 1, then generateNextId increments it back
+    generateId: (lastId, row) => {
+      const excelId = row?.['Fuel ID']
+      if (!excelId) return null
+      const numeric = Number.parseInt(String(excelId).replace(/\D/g, ''), 10) || 0
+      const prior = Math.max(0, numeric - 1)
+      return generateNextId(`0000-${prior}`)
+    },
+    idPattern: /^\d{4}-\d+$/,
     transform: transformToFuel,
+    buildActions: buildFuelActions,
     sampleData: getSampleFuel
   }
 }
@@ -37,6 +47,7 @@ export const ENTITY_CONFIG = {
 /**
  * Helper functions
  */
+
 // Helper to get first non-empty value
 function getValueOrDefault(...values) {
   for (const value of values) {
@@ -419,11 +430,11 @@ function buildCertifications(row) {
   )
 }
 
-function actionEntry(itemId, action, completedBy, completedAt, country) {
+function actionEntry(itemId, action, completedBy, completedAt, country, itemType = 'appliance') {
   return {
     id: `ACT-${generateSecureId()}`,
     itemId,
-    itemType: 'appliance',
+    itemType,
     action,
     description: actionWording[action](country?.label),
     ...(country && { country: country.slug }),
@@ -562,6 +573,124 @@ function buildApplianceActions(row, appliance) {
     )
   }
   return sortActionsByDate([...actions, ...buildCountryActions(row, appliance)])
+}
+
+// Build country certification actions for a fuel item (similar to appliances)
+function buildFuelCountryActions(row, fuel) {
+  const reviewer = legacyActor(row)
+  const actions = []
+
+  for (const country of COUNTRIES) {
+    const certification = fuel[country.field]
+
+    if (String(row[`${country.prefix} Status`] ?? '').trim() === 'Draft (10)') {
+      console.log(
+        `${country.label} is a draft for legacy fuel ${row['Fuel ID']}. ${countryDatesText(row, country)}`
+      )
+    }
+
+    if (hasValue(row[`${country.prefix} Assigned Date`])) {
+      actions.push(
+        actionEntry(
+          fuel.id,
+          'sentForCertification',
+          reviewer,
+          parseActionDate(row, `${country.prefix} Assigned Date`),
+          country,
+          'fuel'
+        )
+      )
+    }
+
+    const decidedBy = certification.decidedBy && {
+      ...certification.decidedBy,
+      type: 'user'
+    }
+
+    if (certification.status === 'certified') {
+      actions.push(
+        actionEntry(
+          fuel.id,
+          'certified',
+          decidedBy,
+          certification.firstCertifiedAt,
+          country,
+          'fuel'
+        )
+      )
+    }
+
+    if (certification.status === 'uncertified') {
+      if (!certification.decidedAt) {
+        console.log(
+          `${country.label} reject date doesn't exist for legacy fuel ${row['Fuel ID']}: do you mean the approve or assigned date? ` +
+            countryDatesText(row, country)
+        )
+      }
+      actions.push(
+        actionEntry(
+          fuel.id,
+          'uncertified',
+          decidedBy,
+          certification.decidedAt,
+          country,
+          'fuel'
+        )
+      )
+    }
+  }
+
+  return actions
+}
+
+// Action history entries for a migrated fuel, in the order they should be inserted.
+// Unreadable dates are kept as null so the fuel and its history still import.
+function buildFuelActions(row, fuel) {
+  const { rejected, accepted } = reviewEntries(row)
+  const actions = []
+
+  if (rejected) {
+    actions.push(
+      actionEntry(
+        fuel.id,
+        'rejectedAtApplication',
+        rejected.completedBy,
+        rejected.completedAt,
+        undefined,
+        'fuel'
+      )
+    )
+  }
+
+  if (accepted) {
+    actions.push(
+      actionEntry(
+        fuel.id,
+        'acceptedAtApplication',
+        accepted.completedBy,
+        accepted.completedAt,
+        undefined,
+        'fuel'
+      )
+    )
+  }
+
+  const systemReview = systemReviewCache.get(row)
+  if (systemReview) {
+    actions.push(
+      actionEntry(
+        fuel.id,
+        systemReview.status === 'rejected'
+          ? 'rejectedAtApplication'
+          : 'acceptedAtApplication',
+        systemReview.completedBy,
+        systemReview.completedAt,
+        undefined,
+        'fuel'
+      )
+    )
+  }
+  return sortActionsByDate([...actions, ...buildFuelCountryActions(row, fuel)])
 }
 
 // Rejected/Accepted at application from the Reviewer columns; parsed once per row so the
@@ -788,113 +917,62 @@ function sortActionsByDate(actions) {
 }
 
 function transformToFuel(row) {
+  const certifications = buildCertifications(row)
+  const technicalReview = buildTechnicalReview(row, certifications)
+
+  // Countries with no decision (Draft, empty, other): 'awaiting_decision' once the
+  // technical review is accepted, otherwise they stay 'new'
+  for (const certification of Object.values(certifications)) {
+    if (certification.status === null) {
+      certification.status =
+        technicalReview.status === 'accepted' ? 'awaiting_decision' : 'new'
+    }
+  }
+
+  const needsSystemReview = systemReviewCache.has(row)
+
   const fuel = {
-    fuelId: getValueOrDefault(row.fuelId, row.FuelID, row.ID, ''),
-    manufacturerName: getValueOrDefault(
-      row.manufacturerName,
-      row['Manufacturer Name'],
-      'Unknown'
-    ),
-    manufacturerAddress: getValueOrDefault(
-      row.manufacturerAddress,
-      row['Manufacturer Address'],
-      'Not Provided'
-    ),
-    manufacturerContactName: getValueOrDefault(
-      row.manufacturerContactName,
-      row['Contact Name'],
-      'Not Provided'
-    ),
-    manufacturerContactEmail: getValueOrDefault(
-      row.manufacturerContactEmail,
-      row['Contact Email'],
-      'noemail@example.com'
-    ),
-    manufacturerPhone: getValueOrDefault(
-      row.manufacturerPhone,
-      row['Contact Phone'],
-      'Not Provided'
-    ),
-    representativeName: getValueOrDefault(
-      row.representativeName,
-      row['Representative Name'],
-      'Not Provided'
-    ),
-    representativeEmail: getValueOrDefault(
-      row.representativeEmail,
-      row['Representative Email'],
-      'noemail@example.com'
-    ),
-    hasCustomerComplaints: parseBoolean(
-      getValueOrDefault(row.hasCustomerComplaints, row['Customer Complaints'])
-    ),
-    qualityControlSystem: getValueOrDefault(
-      row.qualityControlSystem,
-      row['Quality Control System'],
-      'Not Specified'
-    ),
-    certificationScheme: getValueOrDefault(
-      row.certificationScheme,
-      row['Certification Scheme'],
-      'None'
-    ),
-    fuelName: getValueOrDefault(row.fuelName, row['Fuel Name'], 'Unknown Fuel'),
-    fuelBagging: getValueOrDefault(
-      row.fuelBagging,
-      row['Fuel Bagging'],
-      'Bagged'
-    ),
-    isBaggedAtSource: parseBoolean(
-      getValueOrDefault(row.isBaggedAtSource, row['Bagged at Source'])
-    ),
-    appearance: getValueOrDefault(
-      row.fuelDescription,
-      row['Fuel Description'],
-      'No description'
-    ),
-    weight: getValueOrDefault(
-      row.fuelWeight,
-      row['Fuel Weight'],
-      'Not Specified'
-    ),
-    composition: getValueOrDefault(
-      row.fuelComposition,
-      row['Fuel Composition'],
-      'Not Specified'
-    ),
-    sulphurContent: parseFloat(
-      getValueOrDefault(row.sulphurContent, row['Sulphur Content'], 0)
-    ),
-    manufacturingProcess: getValueOrDefault(
-      row.manufacturingProcess,
-      row['Manufacturing Process'],
-      'Not Specified'
-    ),
-    isRebrandedProduct: parseBoolean(
-      getValueOrDefault(row.isRebrandedProduct, row['Is Rebranded'])
-    ),
-    hasChangedFromOriginal: parseBoolean(
-      getValueOrDefault(
-        row.hasChangedFromOriginal,
-        row['Changed from Original']
-      )
-    ),
+    isLegacyRecord: true,
+    legacy: {
+      fuelId: row['Fuel ID'],
+      comments: [
+        systemReviewCache.get(row)?.comment ?? null,
+        partialPublishTieRows.has(row) ? PARTIAL_PUBLISH_TIE_COMMENT : null
+      ].filter(Boolean)
+    },
+    companyName: row['Manufacturer Name'],
+    companyFullAddress: row['Manufacturer Address'],
+    // brandName: row['Brand Name'],
+    // fuelName: row['Fuel Name'],
+    // fuelBagging: row['Fuel Bagging'],
+    additionalConditions: row['Additional Condition Comments'],
+
+    ...certifications,
+    technicalReview,
+    // Earliest certification date across the countries; omitted when none is certified
+    ...(earliestCertifiedDate(certifications) && {
+      publishedDate: earliestCertifiedDate(certifications),
+      certificationUpdatedAt: earliestCertifiedDate(certifications)
+    }),
     updatedAt: new Date(),
     createdAt: new Date()
   }
 
-  // Optional fields
-  const altEmail = getValueOrDefault(
-    row.manufacturerAlternateEmail,
-    row['Alternate Email']
+  // Same rule the app uses after a review or certification change
+  Object.assign(
+    fuel,
+    resolveStatusUpdate(fuel, 'fuelStatus', fuel.technicalReview.status)
   )
-  if (altEmail) {
-    fuel.manufacturerAlternateEmail = altEmail
+
+  // The shared rule resets visibility to true when nothing is certified, so apply this last
+  // (not for rejected: rejection already keeps it off the public list)
+  if (needsSystemReview && fuel.technicalReview.status === 'accepted') {
+    fuel.isVisibleToPublic = false
   }
 
-  const brandsString = getValueOrDefault(row.brandNames, row['Brand Names'])
-  if (brandsString) {
-    fuel.brandNames = brandsString
+  // Same-day approve/reject clash: visibility follows the publish-date scenario
+  if (identicalDateTieCache.has(row)) {
+    fuel.isVisibleToPublic = identicalDateTieCache.get(row)
   }
 
   return fuel

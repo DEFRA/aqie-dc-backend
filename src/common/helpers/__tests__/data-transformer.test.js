@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest'
 import {
   generateSecureId,
+  generateNextId,
   getFullAddress,
   toDotted
 } from '#src/common/helpers/data-transformer.js'
@@ -118,6 +119,43 @@ describe('data-transformer', () => {
       ids.add(generateSecureId())
     }
     expect(ids.size).toBe(100)
+  })
+
+  describe('generateNextId', () => {
+    test('generates ID with format PPPP-SSSS with random 4-digit prefix and sequence starting at 0001', () => {
+      const id = generateNextId()
+      expect(id).toMatch(/^\d{4}-\d{4}$/)
+      const [prefix, sequence] = id.split('-')
+      expect(prefix).toMatch(/^\d{4}$/)
+      expect(sequence).toMatch(/^\d{4}$/)
+      expect(Number.parseInt(sequence, 10)).toBe(1)
+    })
+
+    test('increments sequence from last ID', () => {
+      const lastId = '1234-0005'
+      const id = generateNextId(lastId)
+      const [, sequence] = id.split('-')
+      expect(Number.parseInt(sequence, 10)).toBe(6)
+    })
+
+    test('handles last ID with non-numeric sequence gracefully', () => {
+      const lastId = '1234-abcd'
+      const id = generateNextId(lastId)
+      const [, sequence] = id.split('-')
+      // Should default to sequence 1 when previous sequence is NaN
+      expect(Number.parseInt(sequence, 10)).toBe(1)
+    })
+
+    test('generates new random prefix each time', () => {
+      const id1 = generateNextId()
+      const id2 = generateNextId()
+      const [prefix1] = id1.split('-')
+      const [prefix2] = id2.split('-')
+      // Very unlikely (but possible) that random prefixes are the same
+      // We just verify format is correct
+      expect(prefix1).toMatch(/^\d{4}$/)
+      expect(prefix2).toMatch(/^\d{4}$/)
+    })
   })
 })
 
