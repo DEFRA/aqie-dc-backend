@@ -85,6 +85,7 @@ const JS_DATE_STRING =
   /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/
 
 // Returns an ISO 8601 UTC string (e.g. 2015-10-21T00:00:00.000Z), or null if unparseable
+// Special case: dates of 1900-01-01 are replaced with 2018-11-21
 function parseDateToIso(value) {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value.toISOString()
@@ -113,7 +114,16 @@ function parseDateToIso(value) {
       date.getUTCMonth() === month - 1 &&
       date.getUTCDate() === day
 
-    return isRealDate ? date.toISOString() : null
+    if (!isRealDate) {
+      return null
+    }
+
+    // Replace 1900-01-01 with 2018-11-21 (date HETAS took over management)
+    if (year === 1900 && month === 1 && day === 1) {
+      return new Date(Date.UTC(2018, 10, 21)).toISOString()
+    }
+
+    return date.toISOString()
   }
 
   return null
@@ -124,6 +134,13 @@ function parseDateColumn(row, column) {
   const iso = parseDateToIso(raw)
   if (raw && !iso) {
     console.warn(`Unrecognised ${column}: "${raw}"`)
+  }
+  // Log when 1900-01-01 is replaced with HETAS takeover date
+  if (raw && iso && iso.startsWith('2018-11-21')) {
+    const text = String(raw).trim()
+    if (text.includes('1900') || text.includes('01/01') || text.includes('01-01')) {
+      console.log(`Replaced 1900-01-01 date in ${column} (appliance ${row['Appliance ID']}) with 2018-11-21 (HETAS takeover date)`)
+    }
   }
   return iso
 }

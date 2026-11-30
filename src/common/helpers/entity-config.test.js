@@ -181,3 +181,65 @@ describe('legacy fuels with actions', () => {
     expect(actionTypes).toContain('certified')
   })
 })
+
+describe('1900-01-01 date replacement (HETAS takeover date)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  test('replaces 1900-01-01 with 2018-11-21 in country publish dates', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const row = {
+      ...baseRow(),
+      'England Publish Date': '01/01/1900',
+      'England Status': 'Published (600)',
+      'Reviewer Approve Date': '2020-01-05'
+    }
+
+    const appliance = transform(row)
+
+    expect(appliance.englandCertification.decidedAt).toEqual(
+      new Date('2018-11-21T00:00:00.000Z')
+    )
+    expect(appliance.publishedDate).toEqual(new Date('2018-11-21T00:00:00.000Z'))
+    expect(
+      log.mock.calls.some(([message]) =>
+        String(message).includes('Replaced 1900-01-01 date')
+      )
+    ).toBe(true)
+  })
+
+  test('replaces 1900-01-01 in various date formats', () => {
+    const formats = ['01/01/1900', '1900-01-01', '1900/01/01', '01-01-1900']
+    
+    formats.forEach((dateFormat) => {
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      const row = {
+        ...baseRow(),
+        'Scotland Publish Date': dateFormat,
+        'Scotland Status': 'Published (600)',
+        'Reviewer Approve Date': '2020-01-05'
+      }
+
+      const appliance = transform(row)
+
+      expect(appliance.scotlandCertification.decidedAt).toEqual(
+        new Date('2018-11-21T00:00:00.000Z')
+      )
+    })
+  })
+
+  test('does not replace other dates starting with 1900', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const row = {
+      ...baseRow(),
+      'Wales Publish Date': '15/06/1900',
+      'Wales Status': 'Published (600)',
+      'Reviewer Approve Date': '2020-01-05'
+    }
+
+    const appliance = transform(row)
+
+    expect(appliance.walesCertification.decidedAt).toEqual(
+      new Date('1900-06-15T00:00:00.000Z')
+    )
+  })
+})
