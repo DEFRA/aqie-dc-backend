@@ -243,3 +243,83 @@ describe('1900-01-01 date replacement (HETAS takeover date)', () => {
     )
   })
 })
+
+describe('MSF detection for fuels', () => {
+  const { transform: transformFuel } = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
+
+  afterEach(() => vi.restoreAllMocks())
+
+  const baseFuelRow = () => ({
+    'Fuel ID': 'FUEL001',
+    'Manufacturer Name': 'Fuel Corp',
+    'Additional Condition Comments': ''
+  })
+
+  test('sets isMSF to true when England Statutory Instruments contains "Footnote 8"', () => {
+    const row = {
+      ...baseFuelRow(),
+      'England Statutory Instruments': 'Article 15(11) Footnote 8',
+      'Reviewer Approve Date': '2020-01-05'
+    }
+
+    const fuel = transformFuel(row)
+
+    expect(fuel.isMSF).toBe(true)
+  })
+
+  test('sets isMSF to true when Footnote 8 appears anywhere in the string', () => {
+    const formats = [
+      'Footnote 8',
+      'Some text Footnote 8 more text',
+      'Footnote 8 (Multi-fuel)',
+      'Contains Footnote 8 and other criteria'
+    ]
+
+    formats.forEach((text) => {
+      const row = {
+        ...baseFuelRow(),
+        'England Statutory Instruments': text,
+        'Reviewer Approve Date': '2020-01-05'
+      }
+
+      const fuel = transformFuel(row)
+
+      expect(fuel.isMSF).toBe(true)
+    })
+  })
+
+  test('sets isMSF to false when England Statutory Instruments does not contain "Footnote 8"', () => {
+    const row = {
+      ...baseFuelRow(),
+      'England Statutory Instruments': 'Article 15(11) but no footnote',
+      'Reviewer Approve Date': '2020-01-05'
+    }
+
+    const fuel = transformFuel(row)
+
+    expect(fuel.isMSF).toBe(false)
+  })
+
+  test('sets isMSF to false when England Statutory Instruments is empty', () => {
+    const row = {
+      ...baseFuelRow(),
+      'England Statutory Instruments': '',
+      'Reviewer Approve Date': '2020-01-05'
+    }
+
+    const fuel = transformFuel(row)
+
+    expect(fuel.isMSF).toBe(false)
+  })
+
+  test('sets isMSF to false when England Statutory Instruments is null/undefined', () => {
+    const row = {
+      ...baseFuelRow(),
+      'Reviewer Approve Date': '2020-01-05'
+    }
+
+    const fuel = transformFuel(row)
+
+    expect(fuel.isMSF).toBe(false)
+  })
+})

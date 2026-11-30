@@ -206,6 +206,13 @@ function isPermittedToBurnWood(fuelTypes) {
   )
 }
 
+// Determine if fuel meets MSF criteria
+// MSF designation is indicated if mention of "Footnote 8" in England Statutory Instruments column
+function isMSFAppliance(englandStatutoryInstruments) {
+  const text = String(englandStatutoryInstruments ?? '').trim()
+  return text.includes('Footnote 8')
+}
+
 function transformToAppliance(row) {
   let modelName = row['Appliance Name (Title)']
 
@@ -949,6 +956,27 @@ function transformToFuel(row) {
   const needsSystemReview = systemReviewCache.has(row)
 
   const fuel = {
+    isMSF: isMSFAppliance(row['England Statutory Instruments']),
+    // Company details
+    companyName: row['Manufacturer Name'],
+    isUkBased: undefined, // TODO: add row mapping
+    companyFullAddress: row['Manufacturer Address'],
+    companyAddress: undefined, // TODO: add row mapping
+    companyContact: undefined, // TODO: add row mapping
+    responsiblePerson: undefined, // TODO: add row mapping
+    // Fuel application fields
+    hasCustomerComplaintsSystem: undefined, // TODO: add row mapping
+    fuelBagging: undefined, // TODO: add row mapping
+    supplierType: undefined, // TODO: add row mapping
+    brandName: undefined, // TODO: add row mapping
+    additionalBrandNames: undefined, // TODO: add row mapping
+    hasAdditionalBrandNames: undefined, // TODO: add row mapping
+    originalFuel: undefined, // TODO: add row mapping
+    fuelDescription: undefined, // TODO: add row mapping
+    manufacturingProcess: undefined, // TODO: add row mapping
+    hasQualityControlSystem: undefined, // TODO: add row mapping
+    additionalConditions: row['Additional Condition Comments'],
+    // Legacy metadata
     isLegacyRecord: true,
     legacy: {
       fuelId: row['Fuel ID'],
@@ -956,14 +984,8 @@ function transformToFuel(row) {
         systemReviewCache.get(row)?.comment ?? null,
         partialPublishTieRows.has(row) ? PARTIAL_PUBLISH_TIE_COMMENT : null
       ].filter(Boolean)
-    },
-    companyName: row['Manufacturer Name'],
-    companyFullAddress: row['Manufacturer Address'],
-    // brandName: row['Brand Name'],
-    // fuelName: row['Fuel Name'],
-    // fuelBagging: row['Fuel Bagging'],
-    additionalConditions: row['Additional Condition Comments'],
-
+    },    
+    // Reviews & Certifications
     ...certifications,
     technicalReview,
     // Earliest certification date across the countries; omitted when none is certified
@@ -971,6 +993,10 @@ function transformToFuel(row) {
       publishedDate: earliestCertifiedDate(certifications),
       certificationUpdatedAt: earliestCertifiedDate(certifications)
     }),
+    // Status fields
+    isVisibleToPublic: undefined, // TODO: add row mapping
+    fuelStatus: undefined, // TODO: add row mapping (will be resolved below)
+    
     updatedAt: new Date(),
     createdAt: new Date()
   }

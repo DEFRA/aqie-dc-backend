@@ -299,6 +299,9 @@ export const fuelSchema = Joi.object({
   id: Joi.string()
     .pattern(/^\d{4}-\d+$/)
     .description('Fuel ID (primary key) system-generated.'),
+  isMSF: Joi.boolean()
+    .default(false)
+    .description('Whether the fuel meets MSF criteria (Footnote 8)'),
   // Start of fuel application fields
   companyName: Joi.string().required().description('Manufacturer'),
   isUkBased: Joi.boolean().required().description('Is the company UK based?'),
