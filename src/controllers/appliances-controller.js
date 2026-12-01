@@ -286,7 +286,7 @@ async function deleteAppliance(db, id, logger) {
 }
 
 /**
-- Admin: search appliances by name, model number, or type with pagination
+- Admin: search appliances by ID, name, model number, or type with pagination
  */
 async function getAllAdminAppliances(
   db,
@@ -300,6 +300,7 @@ async function getAllAdminAppliances(
       query,
       statuses,
       searchFields: [
+        'id',
         'modelName',
         'companyName',
         'modelNumber',
