@@ -29,6 +29,7 @@ import { createFuel } from '../routes/fuels/create-fuel.js'
 import { getAllFuels } from '../routes/fuels/get-all-fuels.js'
 import { updateFuel } from '../routes/fuels/update-fuel.js'
 import { deleteFuel } from '../routes/fuels/delete-fuel.js'
+import { updateFuelCertificationStatus } from '../routes/fuels/update-certification-status.js'
 import { getApplianceReview } from '../routes/appliances/get-appliance-review.js'
 import { updateApplianceReview } from '../routes/appliances/update-appliance-review.js'
 import { getFuelReview } from '../routes/fuels/get-fuel-review.js'
@@ -140,7 +141,8 @@ const router = {
         getFuelReview,
         updateFuelReview,
         recordFuelCheck,
-        getFuelById
+        getFuelById,
+        updateFuelCertificationStatus
       ])
     }
   }

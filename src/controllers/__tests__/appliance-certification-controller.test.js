@@ -9,12 +9,19 @@ vi.mock('#src/common/helpers/item-status.js', () => ({
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 const decidedBy = { name: 'Ada', email: 'ada@example.com' }
 
-function makeDb(appliance) {
+const buildActionsQuery = (actions) => {
+  const toArray = async () => actions
+  const project = () => ({ toArray })
+  const sort = () => ({ project })
+  return { sort }
+}
+
+function makeDb(item, collectionName = 'Appliances') {
   const actions = []
-  const appliances = {
-    findOne: vi.fn().mockResolvedValue(appliance),
+  const items = {
+    findOne: vi.fn().mockResolvedValue(item),
     findOneAndUpdate: vi.fn(async (_filter, update) => ({
-      ...appliance,
+      ...item,
       ...update.$set
     }))
   }
@@ -23,17 +30,25 @@ function makeDb(appliance) {
       actions.push(doc)
       return { acknowledged: true }
     }),
-    find: vi.fn(() => ({
-      sort: () => ({ project: () => ({ toArray: async () => actions }) })
-    }))
+    find: vi.fn(() => buildActionsQuery(actions))
+  }
+
+  const getCollection = (name) => {
+    if (name === 'Actions') {
+      return actionsCollection
+    }
+    if (name === collectionName) {
+      return items
+    }
+    return null
   }
 
   return {
     db: {
-      collection: (name) =>
-        name === 'Actions' ? actionsCollection : appliances
+      collection: vi.fn(getCollection)
     },
-    appliances,
+    appliances: items,
+    fuels: items,
     actionsCollection,
     actions
   }
@@ -473,5 +488,116 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
         logger
       )
     ).rejects.toThrow('connection lost')
+  })
+})
+
+describe('appliance-certification-controller fuel itemType support', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  test('updates the Fuels collection, recalculates fuel status, and logs a fuel action', async () => {
+    const { db, fuels, actions } = makeDb(
+      {
+        id: 'FUEL-1',
+        englandCertification: { status: 'awaiting_decision' }
+      },
+      'Fuels'
+    )
+
+    const result = await updateCertificationStatus(
+      db,
+      'FUEL-1',
+      'england',
+      'certified',
+      decidedBy,
+      logger,
+      'fuel'
+    )
+
+    expect(result.success).toBe(true)
+    expect(db.collection).toHaveBeenCalledWith('Fuels')
+    expect(fuels.findOneAndUpdate).toHaveBeenCalledWith(
+      { id: 'FUEL-1' },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          englandCertification: expect.objectContaining({
+            status: 'certified'
+          })
+        })
+      }),
+      { returnDocument: 'after' }
+    )
+    expect(calculateItemStatus).toHaveBeenCalledWith(db, 'fuel', 'FUEL-1', {
+      logger
+    })
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toMatchObject({
+      itemId: 'FUEL-1',
+      itemType: 'fuel',
+      action: 'certifiedOnBehalf',
+      country: 'england',
+      fromStatus: 'awaiting_decision',
+      toStatus: 'certified'
+    })
+  })
+
+  test('returns fuel not found error when the fuel is missing', async () => {
+    const { db, fuels } = makeDb(null, 'Fuels')
+    fuels.findOne.mockResolvedValue(null)
+
+    const result = await updateCertificationStatus(
+      db,
+      'FUEL-404',
+      'england',
+      'certified',
+      decidedBy,
+      logger,
+      'fuel'
+    )
+
+    expect(result.success).toBe(false)
+    expect(result.code).toBe('NOT_FOUND')
+    expect(result.error).toBe('Fuel not found: FUEL-404')
+  })
+
+  test('logs fuelStatus error message when recalculation fails for a fuel', async () => {
+    const { db } = makeDb(
+      {
+        id: 'FUEL-1',
+        englandCertification: { status: 'certified' }
+      },
+      'Fuels'
+    )
+    calculateItemStatus.mockRejectedValueOnce(new Error('calc error'))
+
+    const result = await updateCertificationStatus(
+      db,
+      'FUEL-1',
+      'england',
+      'uncertified',
+      decidedBy,
+      logger,
+      'fuel'
+    )
+
+    expect(result.success).toBe(true)
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to recalculate fuelStatus for FUEL-1')
+    )
+  })
+
+  test('throws when an unsupported itemType is provided', async () => {
+    const { db } = makeDb({ id: 'X-1' })
+
+    await expect(
+      updateCertificationStatus(
+        db,
+        'X-1',
+        'england',
+        'certified',
+        decidedBy,
+        logger,
+        'widget'
+      )
+    ).rejects.toThrow('Unsupported item type: widget')
   })
 })

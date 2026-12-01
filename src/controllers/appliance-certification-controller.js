@@ -5,37 +5,33 @@ import {
   saveDecision
 } from './helpers/certification-helper.js'
 
-/**
- * Update appliance certification status for a specific country
- * @param {Object} db - MongoDB database connection
- * @param {string} applianceId - The appliance ID
- * @param {string} country - Country code (england, scotland, wales, northern-ireland)
- * @param {string} newStatus - New status (certified, uncertified, awaiting_decision)
- * @param {Object} decidedBy - User who made the decision {name, email}
- * @param {Object} logger - Logger instance
- * @returns {Promise<Object>} Response object {success: boolean, data?: appliance, error?: string}
- */
 export const updateCertificationStatus = async (
   db,
   applianceId,
   country,
   newStatus,
   decidedBy,
-  logger
+  logger,
+  itemType = 'appliance'
 ) => {
   requireArgs({ db, applianceId, country, newStatus, decidedBy, logger })
 
-  const target = await loadDecisionTarget(db, applianceId, country, logger)
+  const target = await loadDecisionTarget(
+    db,
+    applianceId,
+    country,
+    logger,
+    itemType
+  )
 
   if (target.failure) {
     return target.failure
   }
 
-  const { appliance, certificationField, certification, status } = target
+  const { item, certificationField, certification, status } = target
 
-  // Re-submitting the same decision is a no-op rather than an error
   if (status === newStatus) {
-    return { success: true, data: appliance }
+    return { success: true, data: item }
   }
 
   if (!isValidStatusTransition(status, newStatus)) {
@@ -53,6 +49,8 @@ export const updateCertificationStatus = async (
     db,
     {
       applianceId,
+      itemId: applianceId,
+      itemType,
       country,
       certificationField,
       currentCertification: certification,
