@@ -678,6 +678,7 @@ describe('appliances-controller', () => {
       expect(searchQuery.$or[1]).toEqual({ isLegacyRecord: true })
       expect(searchQuery.$and).toBeDefined()
       expect(searchQuery.$and[0].$or).toEqual([
+        { id: { $regex: 'boiler', $options: 'i' } },
         { modelName: { $regex: 'boiler', $options: 'i' } },
         { companyName: { $regex: 'boiler', $options: 'i' } },
         { modelNumber: { $regex: 'boiler', $options: 'i' } },
