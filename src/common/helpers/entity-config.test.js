@@ -27,7 +27,7 @@ describe('legacy appliances with no review dates and no certification', () => {
 
     expect(appliance.modelName).toBe('Stove X')
     expect(appliance.legacy.comments).toEqual([
-      expect.stringContaining('hidden from the public to be checked by HETAS')
+      expect.stringContaining('This record has been hidden and needs review')
     ])
     expect(appliance.isVisibleToPublic).toBe(false)
     expect(appliance.technicalReview.status).toBe('accepted')
@@ -46,22 +46,24 @@ describe('legacy appliances with no review dates and no certification', () => {
     ).toBe(true)
   })
 
-  test('rejected by System when no reviewer is assigned and no country has a publish date', () => {
+  test('accepted by System but hidden and flagged when no reviewer is assigned and no country has a publish date', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const row = baseRow()
 
     const appliance = transform(row)
     const actions = buildActions(row, { ...appliance, id: '2026-0001' })
 
-    expect(appliance.technicalReview.status).toBe('rejected')
+    expect(appliance.technicalReview.status).toBe('accepted')
     expect(appliance.technicalReview.reviewedBy).toEqual({ name: 'System' })
-    expect(appliance.isVisibleToPublic).not.toBe(false)
+    expect(appliance.isVisibleToPublic).toBe(false)
     expect(appliance.legacy.comments).toEqual([
-      expect.stringContaining('no country has a publish date')
+      expect.stringContaining(
+        'set to Accepted by the system but it looks like a rejected record'
+      )
     ])
     expect(actions).toHaveLength(1)
     expect(actions[0]).toMatchObject({
-      action: 'rejectedAtApplication',
+      action: 'acceptedAtApplication',
       completedBy: { name: 'System', type: 'system' }
     })
   })
@@ -182,7 +184,7 @@ describe('legacy fuels with actions', () => {
   })
 })
 
-describe('1900-01-01 date replacement (HETAS takeover date)', () => {
+describe('1900-01-01 date replacement (agreed takeover date)', () => {
   afterEach(() => vi.restoreAllMocks())
 
   test('replaces 1900-01-01 with 2018-11-21 in country publish dates', () => {
@@ -202,9 +204,47 @@ describe('1900-01-01 date replacement (HETAS takeover date)', () => {
     expect(appliance.publishedDate).toEqual(new Date('2018-11-21T00:00:00.000Z'))
     expect(
       log.mock.calls.some(([message]) =>
-        String(message).includes('Replaced 1900-01-01 date')
+        String(message).includes('Replaced date in 1900 or earlier')
       )
     ).toBe(true)
+  })
+
+  test('replaces Excel date cells read as 1899-12-31 and any date in 1900 or earlier', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const values = [
+      new Date('1899-12-31T00:00:00.000Z'),
+      '1899-12-31',
+      '15/06/1900',
+      '01/03/1850'
+    ]
+
+    values.forEach((value) => {
+      const appliance = transform({
+        ...baseRow(),
+        'Wales Publish Date': value,
+        'Wales Status': 'Published (600)',
+        'Reviewer Approve Date': '2020-01-05'
+      })
+
+      expect(appliance.walesCertification.decidedAt).toEqual(
+        new Date('2018-11-21T00:00:00.000Z')
+      )
+    })
+  })
+
+  test('leaves typo years such as 0016 unrecognised and logs them', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    const appliance = transform({
+      ...baseRow(),
+      'Instructions Manual Date': '10/06/0016'
+    })
+
+    expect(appliance.instructionManual.publicationDate).toBeNull()
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Unrecognised Instructions Manual Date')
+    )
   })
 
   test('replaces 1900-01-01 in various date formats', () => {
@@ -225,22 +265,6 @@ describe('1900-01-01 date replacement (HETAS takeover date)', () => {
         new Date('2018-11-21T00:00:00.000Z')
       )
     })
-  })
-
-  test('does not replace other dates starting with 1900', () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const row = {
-      ...baseRow(),
-      'Wales Publish Date': '15/06/1900',
-      'Wales Status': 'Published (600)',
-      'Reviewer Approve Date': '2020-01-05'
-    }
-
-    const appliance = transform(row)
-
-    expect(appliance.walesCertification.decidedAt).toEqual(
-      new Date('1900-06-15T00:00:00.000Z')
-    )
   })
 })
 

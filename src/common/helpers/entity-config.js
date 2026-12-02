@@ -6,6 +6,7 @@
 import { generateNextId, generateSecureId } from './data-transformer.js'
 import { actionWording } from '../schemas/action-schema.js'
 import { resolveStatusUpdate } from './item-status.js'
+import { recordMigrationIssue } from './migration-issues.js'
 
 export const ENTITY_TYPES = {
   APPLIANCES: 'appliances',
@@ -84,11 +85,23 @@ const DATE_PATTERNS = [
 const JS_DATE_STRING =
   /^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/
 
-// Returns an ISO 8601 UTC string (e.g. 2015-10-21T00:00:00.000Z), or null if unparseable
-// Special case: dates of 1900-01-01 are replaced with 2018-11-21
-function parseDateToIso(value) {
+// Agreed takeover date; legacy dates in 1900 or earlier are replaced with it.
+// Excel shows 1900-01-01 for an empty-ish date cell and the reader returns it as 1899-12-31.
+const TAKEOVER_DATE_ISO = '2018-11-21T00:00:00.000Z'
+const FIRST_VALID_DATE_MS = Date.UTC(1901, 0, 1)
+
+const toDateResult = (date) =>
+  date.getTime() < FIRST_VALID_DATE_MS
+    ? { iso: TAKEOVER_DATE_ISO, replaced: true }
+    : { iso: date.toISOString(), replaced: false }
+
+// Returns { iso, replaced }: iso is an ISO 8601 UTC string (e.g. 2015-10-21T00:00:00.000Z) or
+// null if unparseable; replaced is true when a date in 1900 or earlier became 2018-11-21
+function parseDate(value) {
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString()
+    return Number.isNaN(value.getTime())
+      ? { iso: null, replaced: false }
+      : toDateResult(value)
   }
 
   const text = String(value ?? '').trim()
@@ -96,7 +109,9 @@ function parseDateToIso(value) {
   // JS Date.toString() text, e.g. "Sun Jun 01 2025 01:00:00 GMT+0100 (British Summer Time)"
   if (JS_DATE_STRING.test(text)) {
     const parsed = new Date(text)
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+    return Number.isNaN(parsed.getTime())
+      ? { iso: null, replaced: false }
+      : toDateResult(parsed)
   }
 
   for (const { regex, order } of DATE_PATTERNS) {
@@ -106,6 +121,12 @@ function parseDateToIso(value) {
     }
 
     const [year, month, day] = order.map((index) => Number(match[index]))
+
+    // Years such as 0016 or 0203 are typos: left unrecognised (Date.UTC would also map 0-99 to 19xx)
+    if (year < 1000) {
+      return { iso: null, replaced: false }
+    }
+
     const date = new Date(Date.UTC(year, month - 1, day))
 
     // Reject overflowed dates such as 31/02/2015
@@ -114,33 +135,28 @@ function parseDateToIso(value) {
       date.getUTCMonth() === month - 1 &&
       date.getUTCDate() === day
 
-    if (!isRealDate) {
-      return null
-    }
-
-    // Replace 1900-01-01 with 2018-11-21 (date HETAS took over management)
-    if (year === 1900 && month === 1 && day === 1) {
-      return new Date(Date.UTC(2018, 10, 21)).toISOString()
-    }
-
-    return date.toISOString()
+    return isRealDate ? toDateResult(date) : { iso: null, replaced: false }
   }
 
-  return null
+  return { iso: null, replaced: false }
 }
 
 function parseDateColumn(row, column) {
   const raw = row[column]
-  const iso = parseDateToIso(raw)
+  const { iso, replaced } = parseDate(raw)
+  const id = row['Appliance ID'] ?? row['Fuel ID']
   if (raw && !iso) {
     console.warn(`Unrecognised ${column}: "${raw}"`)
+    recordMigrationIssue(`Unrecognised date in "${column}"`, id)
   }
-  // Log when 1900-01-01 is replaced with HETAS takeover date
-  if (raw && iso && iso.startsWith('2018-11-21')) {
-    const text = String(raw).trim()
-    if (text.includes('1900') || text.includes('01/01') || text.includes('01-01')) {
-      console.log(`Replaced 1900-01-01 date in ${column} (appliance ${row['Appliance ID']}) with 2018-11-21 (HETAS takeover date)`)
-    }
+  if (replaced) {
+    console.log(
+      `Replaced date in 1900 or earlier in ${column} (legacy ${id}) with 2018-11-21 (agreed takeover date)`
+    )
+    recordMigrationIssue(
+      `Date in 1900 or earlier in "${column}" replaced with 2018-11-21 (agreed takeover date)`,
+      id
+    )
   }
   return iso
 }
@@ -236,6 +252,10 @@ function transformToAppliance(row) {
     console.log(
       `Appliance ${row['Appliance ID']} - Permitted Fuels: ` +
         `before ${JSON.stringify(permittedFuelsRaw)} -> after ${JSON.stringify(permittedFuelsClean)}`
+    )
+    recordMigrationIssue(
+      'Superscript digits removed from Permitted Fuels',
+      row['Appliance ID']
     )
   }
 
@@ -498,6 +518,10 @@ function buildCountryActions(row, appliance) {
       console.log(
         `${country.label} is a draft for legacy appliance ${row['Appliance ID']}. ${countryDatesText(row, country)}`
       )
+      recordMigrationIssue(
+        `${country.label} certification is a draft`,
+        row['Appliance ID']
+      )
     }
 
     if (hasValue(row[`${country.prefix} Assigned Date`])) {
@@ -536,6 +560,10 @@ function buildCountryActions(row, appliance) {
         console.log(
           `${country.label} reject date doesn't exist for legacy appliance ${row['Appliance ID']}: do you mean the approve or assigned date? ` +
             countryDatesText(row, country)
+        )
+        recordMigrationIssue(
+          `${country.label} uncertified with no reject date`,
+          row['Appliance ID']
         )
       }
       actions.push(
@@ -611,6 +639,10 @@ function buildFuelCountryActions(row, fuel) {
       console.log(
         `${country.label} is a draft for legacy fuel ${row['Fuel ID']}. ${countryDatesText(row, country)}`
       )
+      recordMigrationIssue(
+        `Fuel: ${country.label} certification is a draft`,
+        row['Fuel ID']
+      )
     }
 
     if (hasValue(row[`${country.prefix} Assigned Date`])) {
@@ -649,6 +681,10 @@ function buildFuelCountryActions(row, fuel) {
         console.log(
           `${country.label} reject date doesn't exist for legacy fuel ${row['Fuel ID']}: do you mean the approve or assigned date? ` +
             countryDatesText(row, country)
+        )
+        recordMigrationIssue(
+          `Fuel: ${country.label} uncertified with no reject date`,
+          row['Fuel ID']
         )
       }
       actions.push(
@@ -723,13 +759,13 @@ const reviewCache = new WeakMap()
 const identicalDateTieCache = new WeakMap()
 const partialPublishTieRows = new WeakSet()
 const PARTIAL_PUBLISH_TIE_COMMENT =
-  'This record has been hidden as the technical review approve and reject dates are the same day and only some countries have a publish date, the system has defaulted it to Accepted but hidden from the public to be checked by HETAS'
+  'This record has been hidden and needs review. Some technical review and certification dates may be missing or need correction.'
 const systemReviewCache = new WeakMap()
 const SYSTEM_ACTOR = { name: 'System', type: 'system' }
-const SYSTEM_REJECTED_COMMENT =
-  'This record has been set to Rejected by the system as there are no review dates, no reviewer assigned and no country has a publish date'
+const SYSTEM_LOOKS_REJECTED_COMMENT =
+  'This record has been set to Accepted by the system but it looks like a rejected record as there are no review dates, no reviewer assigned and no country has a publish date. Please check if this appliance should be accepted, certified in any countries and therefore be live.'
 const SYSTEM_REVIEW_COMMENT =
-  'This record has been hidden as there is confusion on the technical review, the system has defaulted it to Accepted but hidden from the public to be checked by HETAS'
+  'This record has been hidden and needs review. Some technical review and certification dates may be missing or need correction.'
 
 function reviewEntries(row) {
   if (reviewCache.has(row)) {
@@ -850,6 +886,10 @@ function buildTechnicalReview(row, certifications) {
           `${approveDateDisplay} (${accepted.completedAt?.toISOString() ?? 'null'}, ${+accepted.completedAt}ms); ` +
           `no time component to differentiate - ${publishInfo} - ${statusMessage}`
       )
+      recordMigrationIssue(
+        `Same-day (or unreadable) review dates: ${statusMessage}`,
+        row['Appliance ID']
+      )
 
       // Mark scenarios that need review (Scenario 1 and 3)
       if (countriesWithDates === 0 || countriesWithDates < totalCountries) {
@@ -892,12 +932,13 @@ function buildTechnicalReview(row, certifications) {
 
   // No review dates and not certified anywhere ('in_review' or 'new'): decided by 'System' and
   // hidden from the public until HETAS checks the record. Rejected when there is no reviewer
-  // assigned and no country has a publish date (same check as the same-day clash), else accepted.
+  // assigned and no country has a publish date: still accepted, but with a comment asking HETAS
+  // to check it as it looks like a rejected record.
   const hasReviewer = hasValue(row['Reviewer Assign Date'])
   const hasPublishDate = COUNTRIES.some((country) =>
     hasValue(row[`${country.prefix} Publish Date`])
   )
-  const status = hasReviewer || hasPublishDate ? 'accepted' : 'rejected'
+  const status = 'accepted'
   const reason = hasReviewer
     ? 'no review dates but a reviewer is assigned (was in_review)'
     : 'no review dates and no reviewer assigned (was new)'
@@ -906,13 +947,19 @@ function buildTechnicalReview(row, certifications) {
     completedAt: new Date(),
     status,
     comment:
-      status === 'accepted' ? SYSTEM_REVIEW_COMMENT : SYSTEM_REJECTED_COMMENT
+      hasReviewer || hasPublishDate
+        ? SYSTEM_REVIEW_COMMENT
+        : SYSTEM_LOOKS_REJECTED_COMMENT
   }
   systemReviewCache.set(row, systemEntry)
   console.log(
     `Technical review needed for legacy appliance ${row['Appliance ID']}: ${reason}` +
       `${hasPublishDate ? '' : ', no country has a publish date'} - ` +
-      `using ${status} by System${status === 'accepted' ? ', isVisibleToPublic: false' : ''}, note added to legacy.comments`
+      `using ${status} by System, isVisibleToPublic: false, note added to legacy.comments`
+  )
+  recordMigrationIssue(
+    `No review dates, accepted by System and hidden (${reason})`,
+    row['Appliance ID']
   )
 
   return review(status, systemEntry)
