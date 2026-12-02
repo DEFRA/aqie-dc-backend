@@ -222,9 +222,7 @@ function isPermittedToBurnWood(fuelTypes) {
   )
 }
 
-// Determine if fuel meets MSF criteria
-// MSF designation is indicated if mention of "Footnote 8" in England Statutory Instruments column
-function isMSFAppliance(englandStatutoryInstruments) {
+function isMSF(englandStatutoryInstruments) {
   const text = String(englandStatutoryInstruments ?? '').trim()
   return text.includes('Footnote 8')
 }
@@ -1003,7 +1001,7 @@ function transformToFuel(row) {
   const needsSystemReview = systemReviewCache.has(row)
 
   const fuel = {
-    isMSF: isMSFAppliance(row['England Statutory Instruments']),
+    isMSF: isMSF(row['England Statutory Instruments']),
     // Company details
     companyName: row['Manufacturer Name'],
     isUkBased: undefined, // TODO: add row mapping

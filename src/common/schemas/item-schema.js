@@ -301,7 +301,7 @@ export const fuelSchema = Joi.object({
     .description('Fuel ID (primary key) system-generated.'),
   isMSF: Joi.boolean()
     .default(false)
-    .description('Whether the fuel meets MSF criteria (Footnote 8)'),
+    .description('Whether the fuel meets MSF (Manufactured Solid Fuels) criteria, indicated by Footnote 8 in England Statutory Instruments'),
   // Start of fuel application fields
   companyName: Joi.string().required().description('Manufacturer'),
   isUkBased: Joi.boolean().required().description('Is the company UK based?'),
