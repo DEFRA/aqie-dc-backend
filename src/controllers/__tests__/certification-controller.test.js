@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { updateCertificationStatus } from '#src/controllers/appliance-certification-controller.js'
+import { updateCertificationStatus } from '#src/controllers/certification-controller.js'
 import { calculateItemStatus } from '#src/common/helpers/item-status.js'
 
 vi.mock('#src/common/helpers/item-status.js', () => ({
@@ -54,7 +54,7 @@ function makeDb(item, collectionName = 'Appliances') {
   }
 }
 
-describe('appliance-certification-controller updateCertificationStatus', () => {
+describe('certification-controller updateCertificationStatus', () => {
   beforeEach(() => vi.clearAllMocks())
 
   test('rejects an unknown country with an explicit error code', async () => {
@@ -407,7 +407,7 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
 
   test.each([
     ['db', [null, 'APP-1', 'england', 'certified', { name: 'A' }, {}]],
-    ['applianceId', [{}, '', 'england', 'certified', { name: 'A' }, {}]],
+    ['itemId', [{}, '', 'england', 'certified', { name: 'A' }, {}]],
     ['country', [{}, 'APP-1', '', 'certified', { name: 'A' }, {}]],
     ['newStatus', [{}, 'APP-1', 'england', '', { name: 'A' }, {}]],
     ['decidedBy', [{}, 'APP-1', 'england', 'certified', null, {}]],
@@ -491,7 +491,7 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
   })
 })
 
-describe('appliance-certification-controller fuel itemType support', () => {
+describe('certification-controller fuel itemType support', () => {
   beforeEach(() => vi.clearAllMocks())
 
   test('updates the Fuels collection, recalculates fuel status, and logs a fuel action', async () => {

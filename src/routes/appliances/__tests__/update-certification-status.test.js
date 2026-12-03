@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import Hapi from '@hapi/hapi'
 import { updateCertificationStatus } from '../update-certification-status.js'
 
 describe('Update Certification Status Route', () => {
-  let mockRequest
-  let mockH
+  let server
   let mockDb
   let mockCollection
+  let mockLogger
 
-  beforeEach(() => {
+  beforeEach(async () => {
     mockCollection = {
       findOne: vi.fn(),
       findOneAndUpdate: vi.fn()
@@ -17,34 +18,35 @@ describe('Update Certification Status Route', () => {
       collection: vi.fn().mockReturnValue(mockCollection)
     }
 
-    mockH = {
-      response: vi.fn((data) => ({
-        code: vi.fn((statusCode) => ({
-          statusCode,
-          data
-        }))
-      }))
+    mockLogger = {
+      error: vi.fn(),
+      warn: vi.fn(),
+      info: vi.fn()
     }
 
-    mockRequest = {
-      params: {
-        id: 'APP-001',
-        country: 'england'
-      },
-      payload: {
-        status: 'certified',
-        decidedBy: { name: 'Test User', email: 'test@example.com' }
-      },
-      db: mockDb,
-      logger: {
-        error: vi.fn(),
-        warn: vi.fn(),
-        info: vi.fn()
-      }
-    }
+    server = Hapi.server()
+    server.ext('onRequest', (request, h) => {
+      request.db = mockDb
+      request.logger = mockLogger
+      return h.continue
+    })
+    server.route(updateCertificationStatus)
+    await server.initialize()
   })
 
+  const injectPatch = (url, payload) =>
+    server.inject({
+      method: 'PATCH',
+      url,
+      payload
+    })
+
   describe('handler', () => {
+    const defaultPayload = {
+      status: 'certified',
+      decidedBy: { name: 'Test User', email: 'test@example.com' }
+    }
+
     it('should return 200 with updated appliance on success', async () => {
       const appliance = {
         id: 'APP-001',
@@ -59,75 +61,101 @@ describe('Update Certification Status Route', () => {
       mockCollection.findOne.mockResolvedValueOnce(appliance)
       mockCollection.findOneAndUpdate.mockResolvedValueOnce(updated)
 
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        defaultPayload
       )
 
-      expect(mockH.response).toHaveBeenCalledWith({
+      expect(response.statusCode).toBe(200)
+      expect(response.result).toEqual({
         success: true,
         data: updated
       })
-      expect(response.statusCode).toBe(200)
     })
 
     it('should validate country parameter', async () => {
-      mockRequest.params.country = 'invalid-country'
-
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/invalid-country',
+        defaultPayload
       )
 
       expect(response.statusCode).toBe(400)
+      expect(response.result).toEqual({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Invalid request params input'
+      })
     })
 
     it('should reject an unsupported status', async () => {
-      mockCollection.findOne.mockResolvedValueOnce({
-        id: 'APP-001',
-        englandCertification: { status: 'certified' }
-      })
-      mockRequest.payload.status = 'invalid-status'
-
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        {
+          ...defaultPayload,
+          status: 'invalid-status'
+        }
       )
 
       expect(response.statusCode).toBe(400)
+      expect(response.result).toEqual({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Invalid request payload input'
+      })
+    })
+
+    it('should reject unknown fields in payload', async () => {
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        {
+          ...defaultPayload,
+          extraField: 'not-allowed'
+        }
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(response.result).toEqual({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Invalid request payload input'
+      })
     })
 
     it('should return 404 when appliance not found', async () => {
       mockCollection.findOne.mockResolvedValueOnce(null)
 
-      mockRequest.payload = {
-        status: 'certified',
-        decidedBy: { name: 'Test User', email: 'test@example.com' }
-      }
-
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        defaultPayload
       )
 
       expect(response.statusCode).toBe(404)
+      expect(response.result).toEqual({
+        statusCode: 404,
+        error: 'Not Found',
+        message: 'Appliance not found: APP-001'
+      })
     })
 
     it('should return 400 for invalid status transition', async () => {
       const appliance = {
         id: 'APP-001',
-        englandCertification: { status: 'certified' }
+        englandCertification: { status: 'revoked' }
       }
 
       mockCollection.findOne.mockResolvedValueOnce(appliance)
-      mockRequest.payload.status = 'awaiting_decision' // Invalid transition from certified
 
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        defaultPayload
       )
 
       expect(response.statusCode).toBe(400)
+      expect(response.result).toEqual({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Cannot change status from revoked to certified'
+      })
     })
 
     it('should store the decidedBy from the payload', async () => {
@@ -141,7 +169,10 @@ describe('Update Certification Status Route', () => {
         value: appliance
       })
 
-      await updateCertificationStatus.handler(mockRequest, mockH)
+      await injectPatch(
+        '/appliances/APP-001/certification/england',
+        defaultPayload
+      )
 
       const updateCall = mockCollection.findOneAndUpdate.mock.calls[0]
       const updateData = updateCall[1].$set
@@ -176,11 +207,9 @@ describe('Update Certification Status Route', () => {
           value: appliance
         })
 
-        mockRequest.params.country = country
-
-        const response = await updateCertificationStatus.handler(
-          mockRequest,
-          mockH
+        const response = await injectPatch(
+          `/appliances/APP-001/certification/${country}`,
+          defaultPayload
         )
 
         expect(response.statusCode).toBe(200)
@@ -190,12 +219,18 @@ describe('Update Certification Status Route', () => {
     it('should return 500 on internal server error', async () => {
       mockCollection.findOne.mockRejectedValueOnce(new Error('Database error'))
 
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        defaultPayload
       )
 
       expect(response.statusCode).toBe(500)
+      expect(response.result).toEqual({
+        statusCode: 500,
+        error: 'Internal Server Error',
+        message: 'An internal server error occurred'
+      })
+      expect(mockLogger.error).toHaveBeenCalled()
     })
 
     it('should store uncertified as-is', async () => {
@@ -207,11 +242,12 @@ describe('Update Certification Status Route', () => {
       mockCollection.findOne.mockResolvedValueOnce(appliance)
       mockCollection.findOneAndUpdate.mockResolvedValueOnce(appliance)
 
-      mockRequest.payload.status = 'uncertified'
-
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        {
+          ...defaultPayload,
+          status: 'uncertified'
+        }
       )
 
       expect(response.statusCode).toBe(200)
@@ -230,17 +266,20 @@ describe('Update Certification Status Route', () => {
     })
 
     it('should return 500 when the controller throws', async () => {
-      // controller guards throw rather than returning a result object
-      mockRequest.db = null
+      mockDb = null
 
-      const response = await updateCertificationStatus.handler(
-        mockRequest,
-        mockH
+      const response = await injectPatch(
+        '/appliances/APP-001/certification/england',
+        defaultPayload
       )
 
       expect(response.statusCode).toBe(500)
-      expect(response.data.error.message).toBe('Internal server error')
-      expect(mockRequest.logger.error).toHaveBeenCalled()
+      expect(response.result).toEqual({
+        statusCode: 500,
+        error: 'Internal Server Error',
+        message: 'An internal server error occurred'
+      })
+      expect(mockLogger.error).toHaveBeenCalled()
     })
   })
 

@@ -7,22 +7,16 @@ import {
 
 export const updateCertificationStatus = async (
   db,
-  applianceId,
+  itemId,
   country,
   newStatus,
   decidedBy,
   logger,
   itemType = 'appliance'
 ) => {
-  requireArgs({ db, applianceId, country, newStatus, decidedBy, logger })
+  requireArgs({ db, itemId, country, newStatus, decidedBy, logger })
 
-  const target = await loadDecisionTarget(
-    db,
-    applianceId,
-    country,
-    logger,
-    itemType
-  )
+  const target = await loadDecisionTarget(db, itemId, country, logger, itemType)
 
   if (target.failure) {
     return target.failure
@@ -36,7 +30,7 @@ export const updateCertificationStatus = async (
 
   if (!isValidStatusTransition(status, newStatus)) {
     logger.warn(
-      `Invalid status transition for ${applianceId} (${country}): ${status} -> ${newStatus}`
+      `Invalid status transition for ${itemId} (${country}): ${status} -> ${newStatus}`
     )
     return {
       success: false,
@@ -48,8 +42,7 @@ export const updateCertificationStatus = async (
   return await saveDecision(
     db,
     {
-      applianceId,
-      itemId: applianceId,
+      itemId,
       itemType,
       country,
       certificationField,

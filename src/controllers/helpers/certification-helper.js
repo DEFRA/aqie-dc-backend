@@ -5,6 +5,7 @@ import {
   toUserActor
 } from '../../common/helpers/action-history.js'
 
+// HETAS decides on a government's behalf here, so the history says so.
 const ITEM_CONFIG = {
   appliance: {
     collectionName: 'Appliances',
@@ -75,7 +76,6 @@ export const loadDecisionTarget = async (
 
   return {
     item,
-    appliance: item,
     certificationField,
     ...readCertification(item, certificationField, logger)
   }
@@ -136,8 +136,7 @@ const refreshItemStatus = async (db, itemType, itemId, statusField, logger) => {
 export const saveDecision = async (
   db,
   {
-    applianceId,
-    itemId = applianceId,
+    itemId,
     itemType = 'appliance',
     country,
     certificationField,

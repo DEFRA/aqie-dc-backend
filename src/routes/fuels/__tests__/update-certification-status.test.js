@@ -1,10 +1,10 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import Hapi from '@hapi/hapi'
 import { updateFuelCertificationStatus } from '#src/routes/fuels/update-certification-status.js'
-import * as applianceCertificationController from '#src/controllers/appliance-certification-controller.js'
+import * as certificationController from '#src/controllers/certification-controller.js'
 import { statusCodes } from '#src/common/constants/status-codes.js'
 
-vi.mock('#src/controllers/appliance-certification-controller.js', () => ({
+vi.mock('#src/controllers/certification-controller.js', () => ({
   updateCertificationStatus: vi.fn()
 }))
 
@@ -40,12 +40,10 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
       id: 'FUEL-001',
       englandCertification: { status: 'certified' }
     }
-    applianceCertificationController.updateCertificationStatus.mockResolvedValue(
-      {
-        success: true,
-        data: updatedFuel
-      }
-    )
+    certificationController.updateCertificationStatus.mockResolvedValue({
+      success: true,
+      data: updatedFuel
+    })
 
     const response = await server.inject({
       method: 'PATCH',
@@ -62,7 +60,7 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
       data: updatedFuel
     })
     expect(
-      applianceCertificationController.updateCertificationStatus
+      certificationController.updateCertificationStatus
     ).toHaveBeenCalledWith(
       mockDb,
       'FUEL-001',
@@ -75,12 +73,10 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
   })
 
   test('accepts northern-ireland and uncertified status', async () => {
-    applianceCertificationController.updateCertificationStatus.mockResolvedValue(
-      {
-        success: true,
-        data: { id: 'FUEL-001' }
-      }
-    )
+    certificationController.updateCertificationStatus.mockResolvedValue({
+      success: true,
+      data: { id: 'FUEL-001' }
+    })
 
     const response = await server.inject({
       method: 'PATCH',
@@ -93,7 +89,7 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
 
     expect(response.statusCode).toBe(statusCodes.ok)
     expect(
-      applianceCertificationController.updateCertificationStatus
+      certificationController.updateCertificationStatus
     ).toHaveBeenCalledWith(
       mockDb,
       'FUEL-001',
@@ -106,23 +102,45 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
   })
 
   test.each([
-    ['NOT_FOUND', statusCodes.notFound],
-    ['INVALID_COUNTRY', statusCodes.badRequest],
-    ['INVALID_TRANSITION', statusCodes.badRequest],
-    ['UPDATE_FAILED', statusCodes.internalServerError],
-    ['INTERNAL_SERVER_ERROR', statusCodes.internalServerError],
-    ['UNKNOWN_ERROR_CODE', statusCodes.internalServerError]
+    ['NOT_FOUND', statusCodes.notFound, 'Not Found', 'Failure: NOT_FOUND'],
+    [
+      'INVALID_COUNTRY',
+      statusCodes.badRequest,
+      'Bad Request',
+      'Failure: INVALID_COUNTRY'
+    ],
+    [
+      'INVALID_TRANSITION',
+      statusCodes.badRequest,
+      'Bad Request',
+      'Failure: INVALID_TRANSITION'
+    ],
+    [
+      'UPDATE_FAILED',
+      statusCodes.internalServerError,
+      'Internal Server Error',
+      'An internal server error occurred'
+    ],
+    [
+      'INTERNAL_SERVER_ERROR',
+      statusCodes.internalServerError,
+      'Internal Server Error',
+      'An internal server error occurred'
+    ],
+    [
+      'UNKNOWN_ERROR_CODE',
+      statusCodes.internalServerError,
+      'Internal Server Error',
+      'An internal server error occurred'
+    ]
   ])(
     'maps controller error code %s to HTTP %i',
-    async (code, expectedStatus) => {
-      const failureResult = {
+    async (code, expectedStatus, expectedError, expectedMessage) => {
+      certificationController.updateCertificationStatus.mockResolvedValue({
         success: false,
         code,
         error: `Failure: ${code}`
-      }
-      applianceCertificationController.updateCertificationStatus.mockResolvedValue(
-        failureResult
-      )
+      })
 
       const response = await server.inject({
         method: 'PATCH',
@@ -134,14 +152,17 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
       })
 
       expect(response.statusCode).toBe(expectedStatus)
-      expect(response.result).toEqual(failureResult)
+      expect(response.result).toEqual({
+        statusCode: expectedStatus,
+        error: expectedError,
+        message: expectedMessage
+      })
     }
   )
 
   test('returns 500 and logs error when controller throws', async () => {
-    applianceCertificationController.updateCertificationStatus.mockRejectedValue(
-      new Error('Database connection failed')
-    )
+    const dbError = new Error('Database connection failed')
+    certificationController.updateCertificationStatus.mockRejectedValue(dbError)
 
     const response = await server.inject({
       method: 'PATCH',
@@ -154,13 +175,13 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
 
     expect(response.statusCode).toBe(statusCodes.internalServerError)
     expect(response.result).toEqual({
-      error: {
-        statusCode: statusCodes.internalServerError,
-        message: 'Internal server error'
-      }
+      statusCode: statusCodes.internalServerError,
+      error: 'Internal Server Error',
+      message: 'An internal server error occurred'
     })
     expect(mockLogger.error).toHaveBeenCalledWith(
-      'Error updating fuel certification status: Database connection failed'
+      dbError,
+      'Error updating fuel certification status'
     )
   })
 
@@ -176,7 +197,7 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
 
     expect(response.statusCode).toBe(statusCodes.badRequest)
     expect(
-      applianceCertificationController.updateCertificationStatus
+      certificationController.updateCertificationStatus
     ).not.toHaveBeenCalled()
   })
 
@@ -192,7 +213,7 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
 
     expect(response.statusCode).toBe(statusCodes.badRequest)
     expect(
-      applianceCertificationController.updateCertificationStatus
+      certificationController.updateCertificationStatus
     ).not.toHaveBeenCalled()
   })
 
@@ -208,7 +229,7 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
 
     expect(response.statusCode).toBe(statusCodes.badRequest)
     expect(
-      applianceCertificationController.updateCertificationStatus
+      certificationController.updateCertificationStatus
     ).not.toHaveBeenCalled()
   })
 
@@ -225,7 +246,7 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
 
     expect(response.statusCode).toBe(statusCodes.badRequest)
     expect(
-      applianceCertificationController.updateCertificationStatus
+      certificationController.updateCertificationStatus
     ).not.toHaveBeenCalled()
   })
 })
