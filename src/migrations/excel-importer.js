@@ -420,7 +420,8 @@ async function printMappingReport(filePath) {
   } finally {
     console.log = log
     console.warn = warn
-    setMigrationIssueRecording(true)  }
+    setMigrationIssueRecording(true)
+  }
 
   const allPaths = schemaPaths(applianceSchema.describe())
   const notProduced = allPaths.filter((path) => !produced.has(path))

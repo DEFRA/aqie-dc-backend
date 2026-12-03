@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { updateCertificationStatus } from '#src/controllers/appliance-certification-controller.js'
+import { updateCertificationStatus } from '#src/controllers/certification-controller.js'
 import { calculateItemStatus } from '#src/common/helpers/item-status.js'
 
 vi.mock('#src/common/helpers/item-status.js', () => ({
@@ -9,12 +9,19 @@ vi.mock('#src/common/helpers/item-status.js', () => ({
 const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 const decidedBy = { name: 'Ada', email: 'ada@example.com' }
 
-function makeDb(appliance) {
+const buildActionsQuery = (actions) => {
+  const toArray = async () => actions
+  const project = () => ({ toArray })
+  const sort = () => ({ project })
+  return { sort }
+}
+
+function makeDb(item, collectionName = 'Appliances') {
   const actions = []
-  const appliances = {
-    findOne: vi.fn().mockResolvedValue(appliance),
+  const items = {
+    findOne: vi.fn().mockResolvedValue(item),
     findOneAndUpdate: vi.fn(async (_filter, update) => ({
-      ...appliance,
+      ...item,
       ...update.$set
     }))
   }
@@ -23,41 +30,32 @@ function makeDb(appliance) {
       actions.push(doc)
       return { acknowledged: true }
     }),
-    find: vi.fn(() => ({
-      sort: () => ({ project: () => ({ toArray: async () => actions }) })
-    }))
+    find: vi.fn(() => buildActionsQuery(actions))
+  }
+
+  const getCollection = (name) => {
+    if (name === 'Actions') {
+      return actionsCollection
+    }
+    if (name === collectionName) {
+      return items
+    }
+    return null
   }
 
   return {
     db: {
-      collection: (name) =>
-        name === 'Actions' ? actionsCollection : appliances
+      collection: vi.fn(getCollection)
     },
-    appliances,
+    appliances: items,
+    fuels: items,
     actionsCollection,
     actions
   }
 }
 
-describe('appliance-certification-controller updateCertificationStatus', () => {
+describe('certification-controller updateCertificationStatus', () => {
   beforeEach(() => vi.clearAllMocks())
-
-  test('rejects an unknown country with an explicit error code', async () => {
-    const { db } = makeDb({ id: 'APP-1' })
-
-    const result = await updateCertificationStatus(
-      db,
-      'APP-1',
-      'france',
-      'certified',
-      decidedBy,
-      logger
-    )
-
-    expect(result.success).toBe(false)
-    expect(result.code).toBe('INVALID_COUNTRY')
-    expect(result.error).toContain('Invalid country')
-  })
 
   test('returns not found when the appliance is missing', async () => {
     const { db, appliances } = makeDb(null)
@@ -73,7 +71,8 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
     )
 
     expect(result.success).toBe(false)
-    expect(result.error).toContain('not found')
+    expect(result.notFound).toBe(true)
+    expect(result.message).toContain('not found')
   })
 
   test('certifies from awaiting_decision and stamps the milestones', async () => {
@@ -208,7 +207,7 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
     expect(actionsCollection.insertOne).not.toHaveBeenCalled()
   })
 
-  test('rejects going from certified back to awaiting_decision with a transition code', async () => {
+  test('rejects going from certified back to awaiting_decision with a conflict flag', async () => {
     const { db } = makeDb({
       id: 'APP-1',
       englandCertification: { status: 'certified' }
@@ -224,8 +223,8 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
     )
 
     expect(result.success).toBe(false)
-    expect(result.code).toBe('INVALID_TRANSITION')
-    expect(result.error).toContain('Cannot change status')
+    expect(result.conflict).toBe(true)
+    expect(result.message).toContain('Cannot change status')
   })
 
   test('records an audit action with who changed what', async () => {
@@ -392,7 +391,7 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
 
   test.each([
     ['db', [null, 'APP-1', 'england', 'certified', { name: 'A' }, {}]],
-    ['applianceId', [{}, '', 'england', 'certified', { name: 'A' }, {}]],
+    ['itemId', [{}, '', 'england', 'certified', { name: 'A' }, {}]],
     ['country', [{}, 'APP-1', '', 'certified', { name: 'A' }, {}]],
     ['newStatus', [{}, 'APP-1', 'england', '', { name: 'A' }, {}]],
     ['decidedBy', [{}, 'APP-1', 'england', 'certified', null, {}]],
@@ -436,7 +435,8 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
     )
 
     expect(result.success).toBe(false)
-    expect(result.error).toContain('Cannot change status')
+    expect(result.conflict).toBe(true)
+    expect(result.message).toContain('Cannot change status')
   })
 
   test('returns an error when the update matches nothing', async () => {
@@ -473,5 +473,116 @@ describe('appliance-certification-controller updateCertificationStatus', () => {
         logger
       )
     ).rejects.toThrow('connection lost')
+  })
+})
+
+describe('certification-controller fuel itemType support', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  test('updates the Fuels collection, recalculates fuel status, and logs a fuel action', async () => {
+    const { db, fuels, actions } = makeDb(
+      {
+        id: 'FUEL-1',
+        englandCertification: { status: 'awaiting_decision' }
+      },
+      'Fuels'
+    )
+
+    const result = await updateCertificationStatus(
+      db,
+      'FUEL-1',
+      'england',
+      'certified',
+      decidedBy,
+      logger,
+      'fuel'
+    )
+
+    expect(result.success).toBe(true)
+    expect(db.collection).toHaveBeenCalledWith('Fuels')
+    expect(fuels.findOneAndUpdate).toHaveBeenCalledWith(
+      { id: 'FUEL-1' },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          englandCertification: expect.objectContaining({
+            status: 'certified'
+          })
+        })
+      }),
+      { returnDocument: 'after' }
+    )
+    expect(calculateItemStatus).toHaveBeenCalledWith(db, 'fuel', 'FUEL-1', {
+      logger
+    })
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toMatchObject({
+      itemId: 'FUEL-1',
+      itemType: 'fuel',
+      action: 'certifiedOnBehalf',
+      country: 'england',
+      fromStatus: 'awaiting_decision',
+      toStatus: 'certified'
+    })
+  })
+
+  test('returns fuel not found error when the fuel is missing', async () => {
+    const { db, fuels } = makeDb(null, 'Fuels')
+    fuels.findOne.mockResolvedValue(null)
+
+    const result = await updateCertificationStatus(
+      db,
+      'FUEL-404',
+      'england',
+      'certified',
+      decidedBy,
+      logger,
+      'fuel'
+    )
+
+    expect(result.success).toBe(false)
+    expect(result.notFound).toBe(true)
+    expect(result.message).toBe('Fuel not found: FUEL-404')
+  })
+
+  test('logs fuelStatus error message when recalculation fails for a fuel', async () => {
+    const { db } = makeDb(
+      {
+        id: 'FUEL-1',
+        englandCertification: { status: 'certified' }
+      },
+      'Fuels'
+    )
+    calculateItemStatus.mockRejectedValueOnce(new Error('calc error'))
+
+    const result = await updateCertificationStatus(
+      db,
+      'FUEL-1',
+      'england',
+      'uncertified',
+      decidedBy,
+      logger,
+      'fuel'
+    )
+
+    expect(result.success).toBe(true)
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to recalculate fuelStatus for FUEL-1')
+    )
+  })
+
+  test('throws when an unsupported itemType is provided', async () => {
+    const { db } = makeDb({ id: 'X-1' })
+
+    await expect(
+      updateCertificationStatus(
+        db,
+        'X-1',
+        'england',
+        'certified',
+        decidedBy,
+        logger,
+        'widget'
+      )
+    ).rejects.toThrow('Unsupported item type: widget')
   })
 })

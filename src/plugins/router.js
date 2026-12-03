@@ -24,10 +24,12 @@ import { updateAppliance } from '../routes/appliances/update-appliance.js'
 import { updateCertificationStatus } from '../routes/appliances/update-certification-status.js'
 import { deleteAppliance } from '../routes/appliances/delete-appliance.js'
 import { getFuelById } from '../routes/fuels/get-fuel-by-id.js'
+import { getAdminFuelById } from '../routes/fuels/get-admin-fuel-by-id.js'
 import { createFuel } from '../routes/fuels/create-fuel.js'
 import { getAllFuels } from '../routes/fuels/get-all-fuels.js'
 import { updateFuel } from '../routes/fuels/update-fuel.js'
 import { deleteFuel } from '../routes/fuels/delete-fuel.js'
+import { updateFuelCertificationStatus } from '../routes/fuels/update-certification-status.js'
 import { getApplianceReview } from '../routes/appliances/get-appliance-review.js'
 import { updateApplianceReview } from '../routes/appliances/update-appliance-review.js'
 import { getFuelReview } from '../routes/fuels/get-fuel-review.js'
@@ -38,6 +40,7 @@ import { getApplianceTypes } from '../routes/appliance-types/get-appliance-types
 import Inert from '@hapi/inert'
 import H2o2 from '@hapi/h2o2'
 import { config } from '../config.js'
+import { getAdminFuels } from '../routes/fuels/get-all-admin-fuels.js'
 
 const router = {
   plugin: {
@@ -131,12 +134,15 @@ const router = {
       server.route([
         createFuel,
         getAllFuels,
+        getAdminFuels,
         updateFuel,
         deleteFuel,
+        getAdminFuelById,
         getFuelReview,
         updateFuelReview,
         recordFuelCheck,
-        getFuelById
+        getFuelById,
+        updateFuelCertificationStatus
       ])
     }
   }

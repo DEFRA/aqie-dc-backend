@@ -201,7 +201,9 @@ describe('1900-01-01 date replacement (agreed takeover date)', () => {
     expect(appliance.englandCertification.decidedAt).toEqual(
       new Date('2018-11-21T00:00:00.000Z')
     )
-    expect(appliance.publishedDate).toEqual(new Date('2018-11-21T00:00:00.000Z'))
+    expect(appliance.publishedDate).toEqual(
+      new Date('2018-11-21T00:00:00.000Z')
+    )
     expect(
       log.mock.calls.some(([message]) =>
         String(message).includes('Replaced date in 1900 or earlier')
@@ -249,7 +251,7 @@ describe('1900-01-01 date replacement (agreed takeover date)', () => {
 
   test('replaces 1900-01-01 in various date formats', () => {
     const formats = ['01/01/1900', '1900-01-01', '1900/01/01', '01-01-1900']
-    
+
     formats.forEach((dateFormat) => {
       vi.spyOn(console, 'log').mockImplementation(() => {})
       const row = {

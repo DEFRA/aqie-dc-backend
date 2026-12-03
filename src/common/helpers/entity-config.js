@@ -23,8 +23,7 @@ export const ENTITY_CONFIG = {
     idPattern: /^\d{4}-\d+$/,
     compareRows: compareByApplianceId,
     transform: transformToAppliance,
-    buildActions: buildApplianceActions,
-    sampleData: getSampleAppliance
+    buildActions: buildApplianceActions
   },
   [ENTITY_TYPES.FUELS]: {
     collectionName: 'Fuels',
@@ -34,40 +33,20 @@ export const ENTITY_CONFIG = {
     generateId: (lastId, row) => {
       const excelId = row?.['Fuel ID']
       if (!excelId) return null
-      const numeric = Number.parseInt(String(excelId).replace(/\D/g, ''), 10) || 0
+      const numeric =
+        Number.parseInt(String(excelId).replace(/\D/g, ''), 10) || 0
       const prior = Math.max(0, numeric - 1)
       return generateNextId(`0000-${prior}`)
     },
     idPattern: /^\d{4}-\d+$/,
     transform: transformToFuel,
-    buildActions: buildFuelActions,
-    sampleData: getSampleFuel
+    buildActions: buildFuelActions
   }
 }
 
 /**
  * Helper functions
  */
-
-// Helper to get first non-empty value
-function getValueOrDefault(...values) {
-  for (const value of values) {
-    if (value !== undefined && value !== null && value !== '') {
-      return value
-    }
-  }
-  return values[values.length - 1] // Return last value as default
-}
-
-function parseBoolean(value) {
-  if (typeof value === 'boolean') return value
-  if (typeof value === 'string') {
-    const trimmed = value.trim()
-    if (trimmed === '') return false
-    return trimmed.toLowerCase() === 'yes' || trimmed.toLowerCase() === 'true'
-  }
-  return false
-}
 
 // Day-first (UK) formats; each entry lists the capture-group order [year, month, day]
 const DATE_PATTERNS = [
@@ -472,7 +451,14 @@ function buildCertifications(row) {
   )
 }
 
-function actionEntry(itemId, action, completedBy, completedAt, country, itemType = 'appliance') {
+function actionEntry(
+  itemId,
+  action,
+  completedBy,
+  completedAt,
+  country,
+  itemType = 'appliance'
+) {
   return {
     id: `ACT-${generateSecureId()}`,
     itemId,
@@ -1029,7 +1015,7 @@ function transformToFuel(row) {
         systemReviewCache.get(row)?.comment ?? null,
         partialPublishTieRows.has(row) ? PARTIAL_PUBLISH_TIE_COMMENT : null
       ].filter(Boolean)
-    },    
+    },
     // Reviews & Certifications
     ...certifications,
     technicalReview,
@@ -1041,7 +1027,7 @@ function transformToFuel(row) {
     // Status fields
     isVisibleToPublic: undefined, // TODO: add row mapping
     fuelStatus: undefined, // TODO: add row mapping (will be resolved below)
-    
+
     updatedAt: new Date(),
     createdAt: new Date()
   }
@@ -1064,64 +1050,4 @@ function transformToFuel(row) {
   }
 
   return fuel
-}
-
-/**
- * Sample data generators
- */
-function getSampleAppliance() {
-  return {
-    applianceId: 'APP001',
-    manufacturer: 'Stoves LTD',
-    manufacturerAddress: '24 Bowerfield Lane Newcastle NE638BO',
-    manufacturerContactName: 'Joe Bloggs',
-    manufacturerContactEmail: 'Joe.bloggs@gmail.com',
-    manufacturerAlternateEmail: 'Joe.bloggs2@gmail.com',
-    manufacturerPhone: '7846638263',
-    modelName: 'Hot Stove 89',
-    modelNumber: 'AHS231',
-    applianceType: 'Stove',
-    isVariant: 'Yes',
-    existingAuthorisedAppliance: 'Hot Stove 88',
-    nominalOutput: '12',
-    allowedFuels: 'Wood Logs, Wood Pellets',
-    permittedFuels: 'FUEL001, FUEL002',
-    instructionManualTitle: 'Stove manual instructions',
-    instructionManualDate: '01/07/2024',
-    instructionManualReference: 'Issue 08',
-    additionalConditions:
-      'Must be fitted with the supplied secondary air control limiters',
-    submittedBy: 'Phil Mitchell',
-    approvedBy: 'Bruce Lee',
-    publishedDate: '04/02/2025'
-  }
-}
-
-function getSampleFuel() {
-  return {
-    fuelId: 'FUEL001',
-    manufacturerName: 'Fuels Company Ltd',
-    manufacturerAddress: '24 Bowerfield Lane Newcastle NE638BO',
-    manufacturerContactName: 'Joe Bloggs',
-    manufacturerContactEmail: 'Joe.bloggs@gmail.com',
-    manufacturerAlternateEmail: 'Joe.bloggs2@gmail.com',
-    manufacturerPhone: '7846638263',
-    representativeName: 'Simon Gates',
-    representativeEmail: 'Simon.Gates@FuelsLTD.com',
-    hasCustomerComplaints: 'No',
-    qualityControlSystem: 'ISO 9001 certified',
-    certificationScheme: 'Fuel authorisation under the Clean Air Act 1993',
-    fuelName: 'Eco Briquettes Premium',
-    fuelBagging: 'Bagged',
-    isBaggedAtSource: 'Yes',
-    appearance: 'Pillow-shaped briquettes with single line indentation',
-    weight: 'Average weight of 125 to 135 grams per briquette',
-    composition: 'Anthracite fines (60% to 80%)',
-    sulphurContent: '20',
-    manufacturingProcess:
-      'Roll pressing and heat treatment at 300 degrees celsius',
-    isRebrandedProduct: 'No',
-    hasChangedFromOriginal: 'No',
-    brandNames: 'Fuel brand 1, Fuel brand 2'
-  }
 }
