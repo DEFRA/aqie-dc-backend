@@ -19,7 +19,7 @@ export const ENTITY_CONFIG = {
     defaultSheetName: 'Appliances',
     uniqueKey: 'id',
     // The importer assigns id in sheet order, continuing the sequence from the last existing id
-    generateId: generateNextId,
+    generateId: ({ lastId }) => generateNextId(lastId),
     idPattern: /^\d{4}-\d+$/,
     compareRows: compareByApplianceId,
     transform: transformToAppliance,
@@ -30,7 +30,7 @@ export const ENTITY_CONFIG = {
     defaultSheetName: 'Fuels',
     uniqueKey: 'id',
     // For fuels: extract numeric part from Excel fuel ID, subtract 1, then generateNextId increments it back
-    generateId: (lastId, row) => {
+    generateId: ({ row }) => {
       const excelId = row?.['Fuel ID']
       if (!excelId) return null
       const numeric =

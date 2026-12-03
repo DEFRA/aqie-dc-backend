@@ -128,8 +128,8 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
         continue
       }
 
-      // For appliances, generateId takes lastId; for fuels, it extracts fuel ID and subtracts 1 first
-      const newId = generateId ? generateId(lastId) : null
+      // Appliances use lastId to continue the sequence; fuels derive the id from the row
+      const newId = generateId ? generateId({ lastId, row }) : null
       if (newId) {
         document[uniqueKey] = newId
       }
