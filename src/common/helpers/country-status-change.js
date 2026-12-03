@@ -49,8 +49,12 @@ const createStatusChangeHandler = (entityType) => async (request, h) => {
     )
 
     if (!result.success) {
-      if (result.notFound) return Boom.notFound(result.message)
-      if (result.conflict) return Boom.conflict(result.message)
+      if (result.notFound) {
+        return Boom.notFound(result.message)
+      }
+      if (result.conflict) {
+        return Boom.conflict(result.message)
+      }
       throw Boom.internal(result.message)
     }
 

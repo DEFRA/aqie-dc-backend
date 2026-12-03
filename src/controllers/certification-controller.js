@@ -39,7 +39,7 @@ export const updateCertificationStatus = async (
     }
   }
 
-  return await saveDecision(
+  return saveDecision(
     db,
     {
       itemId,
