@@ -270,6 +270,69 @@ describe('1900-01-01 date replacement (agreed takeover date)', () => {
   })
 })
 
+describe('Fuel brand name', () => {
+  test('maps Fuel Name (Title) to brandName', () => {
+    const { transform } = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
+
+    expect(
+      transform({ 'Fuel ID': 'FUEL001', 'Fuel Name (Title)': 'Smokeless Coal' })
+        .brandName
+    ).toBe('Smokeless Coal')
+  })
+})
+
+describe('Fuel legacy comments and linked applications', () => {
+  test('maps Comments, Additional Comments and Linked Applications like appliances', () => {
+    const { transform } = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
+
+    const fuel = transform({
+      'Fuel ID': 'FUEL001',
+      'Application Number': 'APP-9',
+      Comments: '[01/02/2020 Alice] First note [03/04/2021 Bob] Second note',
+      'Additional Comments': '  Extra  ',
+      'Linked Applications': 'APP-1; APP-2, APP-3'
+    })
+
+    expect(fuel.legacy.comments.slice(0, 3)).toEqual([
+      '[01/02/2020 Alice] First note',
+      '[03/04/2021 Bob] Second note',
+      'Extra'
+    ])
+    expect(fuel.legacy.applicationId).toBe('APP-9')
+    expect(fuel.legacy.linkedApplicationIds).toEqual([
+      'APP-1',
+      'APP-2',
+      'APP-3'
+    ])
+  })
+})
+
+describe('Fuel company address', () => {
+  const { transform: transformFuel } = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
+
+  test('joins address columns with new lines, trimming trailing commas and skipping blanks', () => {
+    const fuel = transformFuel({
+      'Fuel ID': 'FUEL001',
+      'Manufacturer Address 1': '1 High St,',
+      'Manufacturer Address 2': '  ',
+      'Manufacturer Address 3': 'Unit 7 ,',
+      'Manufacturer Town / City': 'Leeds',
+      'Manufacturer Postcode': 'LS1 1AA',
+      'Manufacturer Country': 'England'
+    })
+
+    expect(fuel.companyFullAddress).toBe(
+      '1 High St\nUnit 7\nLeeds\nLS1 1AA\nEngland'
+    )
+  })
+
+  test('leaves companyFullAddress undefined when all columns are blank', () => {
+    expect(
+      transformFuel({ 'Fuel ID': 'FUEL001' }).companyFullAddress
+    ).toBeUndefined()
+  })
+})
+
 describe('MSF detection for fuels', () => {
   const { transform: transformFuel } = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
 

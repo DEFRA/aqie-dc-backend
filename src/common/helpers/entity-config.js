@@ -971,6 +971,27 @@ function sortActionsByDate(actions) {
   })
 }
 
+const FUEL_ADDRESS_COLUMNS = [
+  'Manufacturer Address 1',
+  'Manufacturer Address 2',
+  'Manufacturer Address 3',
+  'Manufacturer Address 4',
+  'Manufacturer Town / City',
+  'Manufacturer County',
+  'Manufacturer Postcode',
+  'Manufacturer Country'
+]
+
+// One line per non-blank column, trailing commas removed
+function buildFuelAddress(row) {
+  const lines = FUEL_ADDRESS_COLUMNS.map((column) =>
+    String(row[column] ?? '')
+      .trim()
+      .replace(/[\s,]+$/, '')
+  ).filter(Boolean)
+  return lines.length > 0 ? lines.join('\n') : undefined
+}
+
 function transformToFuel(row) {
   const certifications = buildCertifications(row)
   const technicalReview = buildTechnicalReview(row, certifications)
@@ -990,31 +1011,31 @@ function transformToFuel(row) {
     isMSF: isMSF(row['England Statutory Instruments']),
     // Company details
     companyName: row['Manufacturer Name'],
-    isUkBased: undefined, // TODO: add row mapping
-    companyFullAddress: row['Manufacturer Address'],
-    companyAddress: undefined, // TODO: add row mapping
-    companyContact: undefined, // TODO: add row mapping
-    responsiblePerson: undefined, // TODO: add row mapping
+    companyFullAddress: buildFuelAddress(row),
     // Fuel application fields
     hasCustomerComplaintsSystem: undefined, // TODO: add row mapping
     fuelBagging: undefined, // TODO: add row mapping
-    supplierType: undefined, // TODO: add row mapping
-    brandName: undefined, // TODO: add row mapping
-    additionalBrandNames: undefined, // TODO: add row mapping
-    hasAdditionalBrandNames: undefined, // TODO: add row mapping
-    originalFuel: undefined, // TODO: add row mapping
-    fuelDescription: undefined, // TODO: add row mapping
-    manufacturingProcess: undefined, // TODO: add row mapping
-    hasQualityControlSystem: undefined, // TODO: add row mapping
+    brandName: row['Fuel Name (Title)'],
+    fuelDescription: {
+      appearance: row['Point C (Manufacturing Process)'],
+      weight: row['Point D (Form Description)'],
+      composition: row['Point A (Fuel Name / Description)'],
+      sulphurContent: row['Point E (Unit Weight)']
+    },
+    manufacturingProcess: row['Point B (Product composition)'],
     additionalConditions: row['Additional Condition Comments'],
     // Legacy metadata
     isLegacyRecord: true,
     legacy: {
       fuelId: row['Fuel ID'],
+      applicationId: row['Application Number'],
       comments: [
+        ...splitComments(row['Comments']),
+        row['Additional Comments']?.trim(),
         systemReviewCache.get(row)?.comment ?? null,
         partialPublishTieRows.has(row) ? PARTIAL_PUBLISH_TIE_COMMENT : null
-      ].filter(Boolean)
+      ].filter(Boolean),
+      linkedApplicationIds: splitIds(row['Linked Applications'])
     },
     // Reviews & Certifications
     ...certifications,
@@ -1024,10 +1045,6 @@ function transformToFuel(row) {
       publishedDate: earliestCertifiedDate(certifications),
       certificationUpdatedAt: earliestCertifiedDate(certifications)
     }),
-    // Status fields
-    isVisibleToPublic: undefined, // TODO: add row mapping
-    fuelStatus: undefined, // TODO: add row mapping (will be resolved below)
-
     updatedAt: new Date(),
     createdAt: new Date()
   }
