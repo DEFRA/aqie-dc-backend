@@ -5,15 +5,15 @@ import { statusCodes } from '../constants/status-codes.js'
 import { VALID_COUNTRY_CODES } from './certification.js'
 import { handleRouteError } from './route-response.js'
 
-const BOOM_ERROR_MAP = {
-  NOT_FOUND: (message) => Boom.notFound(message),
-  INVALID_COUNTRY: (message) => Boom.badRequest(message),
-  INVALID_TRANSITION: (message) => Boom.badRequest(message)
-}
-
 const buildValidationSchema = (idDescription) => ({
   params: Joi.object({
-    id: Joi.string().required().description(idDescription),
+    id: Joi.string()
+      .trim()
+      .min(1)
+      .max(64)
+      .pattern(/^[A-Za-z0-9-]+$/)
+      .required()
+      .description(idDescription),
     country: Joi.string()
       .valid(...VALID_COUNTRY_CODES)
       .required()
@@ -49,9 +49,9 @@ const createStatusChangeHandler = (entityType) => async (request, h) => {
     )
 
     if (!result.success) {
-      const toBoom =
-        BOOM_ERROR_MAP[result.code] ?? ((msg) => Boom.internal(msg))
-      throw toBoom(result.error)
+      if (result.notFound) return Boom.notFound(result.message)
+      if (result.conflict) return Boom.conflict(result.message)
+      throw Boom.internal(result.message)
     }
 
     return h.response({ success: true, data: result.data }).code(statusCodes.ok)

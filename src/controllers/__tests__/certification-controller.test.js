@@ -57,23 +57,6 @@ function makeDb(item, collectionName = 'Appliances') {
 describe('certification-controller updateCertificationStatus', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  test('rejects an unknown country with an explicit error code', async () => {
-    const { db } = makeDb({ id: 'APP-1' })
-
-    const result = await updateCertificationStatus(
-      db,
-      'APP-1',
-      'france',
-      'certified',
-      decidedBy,
-      logger
-    )
-
-    expect(result.success).toBe(false)
-    expect(result.code).toBe('INVALID_COUNTRY')
-    expect(result.error).toContain('Invalid country')
-  })
-
   test('returns not found when the appliance is missing', async () => {
     const { db, appliances } = makeDb(null)
     appliances.findOne.mockResolvedValue(null)
@@ -88,7 +71,8 @@ describe('certification-controller updateCertificationStatus', () => {
     )
 
     expect(result.success).toBe(false)
-    expect(result.error).toContain('not found')
+    expect(result.notFound).toBe(true)
+    expect(result.message).toContain('not found')
   })
 
   test('certifies from awaiting_decision and stamps the milestones', async () => {
@@ -223,7 +207,7 @@ describe('certification-controller updateCertificationStatus', () => {
     expect(actionsCollection.insertOne).not.toHaveBeenCalled()
   })
 
-  test('rejects going from certified back to awaiting_decision with a transition code', async () => {
+  test('rejects going from certified back to awaiting_decision with a conflict flag', async () => {
     const { db } = makeDb({
       id: 'APP-1',
       englandCertification: { status: 'certified' }
@@ -239,8 +223,8 @@ describe('certification-controller updateCertificationStatus', () => {
     )
 
     expect(result.success).toBe(false)
-    expect(result.code).toBe('INVALID_TRANSITION')
-    expect(result.error).toContain('Cannot change status')
+    expect(result.conflict).toBe(true)
+    expect(result.message).toContain('Cannot change status')
   })
 
   test('records an audit action with who changed what', async () => {
@@ -451,7 +435,8 @@ describe('certification-controller updateCertificationStatus', () => {
     )
 
     expect(result.success).toBe(false)
-    expect(result.error).toContain('Cannot change status')
+    expect(result.conflict).toBe(true)
+    expect(result.message).toContain('Cannot change status')
   })
 
   test('returns an error when the update matches nothing', async () => {
@@ -555,8 +540,8 @@ describe('certification-controller fuel itemType support', () => {
     )
 
     expect(result.success).toBe(false)
-    expect(result.code).toBe('NOT_FOUND')
-    expect(result.error).toBe('Fuel not found: FUEL-404')
+    expect(result.notFound).toBe(true)
+    expect(result.message).toBe('Fuel not found: FUEL-404')
   })
 
   test('logs fuelStatus error message when recalculation fails for a fuel', async () => {

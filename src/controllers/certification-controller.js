@@ -34,8 +34,8 @@ export const updateCertificationStatus = async (
     )
     return {
       success: false,
-      code: 'INVALID_TRANSITION',
-      error: `Cannot change status from ${status} to ${newStatus}`
+      conflict: true,
+      message: `Cannot change status from ${status} to ${newStatus}`
     }
   }
 

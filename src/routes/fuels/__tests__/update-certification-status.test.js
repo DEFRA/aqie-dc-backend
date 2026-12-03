@@ -102,45 +102,39 @@ describe('PATCH /fuels/{id}/certification/{country}', () => {
   })
 
   test.each([
-    ['NOT_FOUND', statusCodes.notFound, 'Not Found', 'Failure: NOT_FOUND'],
     [
-      'INVALID_COUNTRY',
-      statusCodes.badRequest,
-      'Bad Request',
-      'Failure: INVALID_COUNTRY'
+      { success: false, notFound: true, message: 'Fuel not found: FUEL-001' },
+      statusCodes.notFound,
+      'Not Found',
+      'Fuel not found: FUEL-001'
     ],
     [
-      'INVALID_TRANSITION',
-      statusCodes.badRequest,
-      'Bad Request',
-      'Failure: INVALID_TRANSITION'
+      {
+        success: false,
+        conflict: true,
+        message: 'Cannot change status from certified to awaiting_decision'
+      },
+      statusCodes.conflict,
+      'Conflict',
+      'Cannot change status from certified to awaiting_decision'
     ],
     [
-      'UPDATE_FAILED',
-      statusCodes.internalServerError,
-      'Internal Server Error',
-      'An internal server error occurred'
-    ],
-    [
-      'INTERNAL_SERVER_ERROR',
-      statusCodes.internalServerError,
-      'Internal Server Error',
-      'An internal server error occurred'
-    ],
-    [
-      'UNKNOWN_ERROR_CODE',
+      { success: false },
       statusCodes.internalServerError,
       'Internal Server Error',
       'An internal server error occurred'
     ]
   ])(
-    'maps controller error code %s to HTTP %i',
-    async (code, expectedStatus, expectedError, expectedMessage) => {
-      certificationController.updateCertificationStatus.mockResolvedValue({
-        success: false,
-        code,
-        error: `Failure: ${code}`
-      })
+    'maps controller result to HTTP %i',
+    async (
+      controllerResult,
+      expectedStatus,
+      expectedError,
+      expectedMessage
+    ) => {
+      certificationController.updateCertificationStatus.mockResolvedValue(
+        controllerResult
+      )
 
       const response = await server.inject({
         method: 'PATCH',

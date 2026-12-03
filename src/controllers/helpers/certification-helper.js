@@ -50,17 +50,6 @@ export const loadDecisionTarget = async (
   const { collectionName, label } = getItemConfig(itemType)
   const certificationField = COUNTRY_CERTIFICATION_FIELDS[country]
 
-  if (!certificationField) {
-    logger.warn(`Invalid country code: ${country}`)
-    return {
-      failure: {
-        success: false,
-        code: 'INVALID_COUNTRY',
-        error: `Invalid country: ${country}. Must be one of: england, scotland, wales, northern-ireland`
-      }
-    }
-  }
-
   const item = await db.collection(collectionName).findOne({ id: itemId })
 
   if (!item) {
@@ -68,8 +57,8 @@ export const loadDecisionTarget = async (
     return {
       failure: {
         success: false,
-        code: 'NOT_FOUND',
-        error: `${label} not found: ${itemId}`
+        notFound: true,
+        message: `${label} not found: ${itemId}`
       }
     }
   }

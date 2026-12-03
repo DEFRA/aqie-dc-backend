@@ -73,6 +73,36 @@ describe('Update Certification Status Route', () => {
       })
     })
 
+    it('should reject an id with invalid characters', async () => {
+      const response = await injectPatch(
+        '/appliances/APP_001!/certification/england',
+        defaultPayload
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(response.result).toEqual({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Invalid request params input'
+      })
+    })
+
+    it('should reject an id that exceeds 64 characters', async () => {
+      const longId = 'A'.repeat(65)
+
+      const response = await injectPatch(
+        `/appliances/${longId}/certification/england`,
+        defaultPayload
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(response.result).toEqual({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'Invalid request params input'
+      })
+    })
+
     it('should validate country parameter', async () => {
       const response = await injectPatch(
         '/appliances/APP-001/certification/invalid-country',
@@ -137,7 +167,7 @@ describe('Update Certification Status Route', () => {
       })
     })
 
-    it('should return 400 for invalid status transition', async () => {
+    it('should return 409 for invalid status transition', async () => {
       const appliance = {
         id: 'APP-001',
         englandCertification: { status: 'revoked' }
@@ -150,10 +180,10 @@ describe('Update Certification Status Route', () => {
         defaultPayload
       )
 
-      expect(response.statusCode).toBe(400)
+      expect(response.statusCode).toBe(409)
       expect(response.result).toEqual({
-        statusCode: 400,
-        error: 'Bad Request',
+        statusCode: 409,
+        error: 'Conflict',
         message: 'Cannot change status from revoked to certified'
       })
     })
