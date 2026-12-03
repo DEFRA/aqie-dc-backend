@@ -512,7 +512,8 @@ describe('fuels-controller', () => {
           canTogglePublicVisibility: true,
           isVisibleToPublic: true,
           isLegacyRecord: false,
-          technicalReview: { status: 'accepted' }
+          technicalReview: { status: 'accepted' },
+          hasTestResults: false
         }
       })
       expect(mockLogger.warn).not.toHaveBeenCalled()
@@ -546,6 +547,31 @@ describe('fuels-controller', () => {
       expect(mockLogger.warn).toHaveBeenCalledWith(
         expect.stringContaining('FUEL-2')
       )
+    })
+
+    test('returns the technical review and test result presence for a rejected fuel', async () => {
+      findCertified.mockReturnValueOnce([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-4',
+        fuelStatus: 'rejected',
+        testResults: { smokeEmission: 1.2, sulphurContent: null },
+        technicalReview: {
+          status: 'rejected',
+          reviewedAt: '2026-01-10T00:00:00.000Z',
+          reviewedBy: { name: 'Calvin May' }
+        }
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-4', mockLogger)
+
+      expect(data).toMatchObject({
+        status: 'rejected',
+        technicalReview: {
+          reviewedAt: '2026-01-10T00:00:00.000Z',
+          reviewedBy: { name: 'Calvin May' }
+        },
+        hasTestResults: true
+      })
     })
 
     test('reports a hidden fuel as not visible', async () => {
