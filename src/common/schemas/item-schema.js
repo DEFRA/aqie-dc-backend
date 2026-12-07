@@ -24,6 +24,12 @@ export const countryCertificationSchema = Joi.object({
 // ============================================================================
 // APPLIANCE SCHEMA
 // ============================================================================
+// Legacy fields shared by appliances and fuels
+const legacyFields = {
+  comments: Joi.array().optional().description('Legacy comments'),
+  applicationId: Joi.string().optional().description('Legacy application ID')
+}
+
 export const applianceSchema = Joi.object({
   id: Joi.string()
     .pattern(/^\d{4}-\d+$/)
@@ -207,9 +213,8 @@ export const applianceSchema = Joi.object({
     version: Joi.string().optional().description('Servicing manual version')
   }).optional(),
   legacy: Joi.object({
-    comments: Joi.array().optional().description('Legacy comments'),
+    ...legacyFields,
     applianceId: Joi.string().optional().description('Legacy appliance ID'),
-    applicationId: Joi.string().optional().description('Legacy application ID'),
     linkedApplicationIds: Joi.array()
       .items(Joi.string())
       .optional()
@@ -476,6 +481,8 @@ export const fuelSchema = Joi.object({
       'When the appliance was created in our system (server-generated)'
     ),
   // End of fuel application fields
+  //Legacy record fields (additional fields from DB migration)
+  legacy: Joi.object(legacyFields).optional(),
   //Reviews/Certifications
   technicalReview: Joi.object({
     status: Joi.string()

@@ -513,7 +513,8 @@ describe('fuels-controller', () => {
           isVisibleToPublic: true,
           isLegacyRecord: false,
           technicalReview: { status: 'accepted' },
-          hasTestResults: false
+          hasTestResults: false,
+          hasLegacyComments: false
         }
       })
       expect(mockLogger.warn).not.toHaveBeenCalled()
@@ -589,6 +590,39 @@ describe('fuels-controller', () => {
         expect(data.hasTestResults).toBe(false)
       }
     )
+
+    test('uses the legacy application id and reports legacy comments for a legacy fuel', async () => {
+      findCertified.mockReturnValueOnce([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-6',
+        applicationId: '1234-0001',
+        isLegacyRecord: true,
+        fuelStatus: 'live',
+        legacy: { applicationId: 'CAA-EA-00000799', comments: ['Imported'] }
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-6', mockLogger)
+
+      expect(data).toMatchObject({
+        applicationId: 'CAA-EA-00000799',
+        isLegacyRecord: true,
+        hasLegacyComments: true
+      })
+    })
+
+    test('reports no legacy comments when the legacy block is missing or empty', async () => {
+      findCertified.mockReturnValue([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-7',
+        isLegacyRecord: true,
+        legacy: { comments: [] }
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-7', mockLogger)
+
+      expect(data.applicationId).toBeNull()
+      expect(data.hasLegacyComments).toBe(false)
+    })
 
     test('reports a hidden fuel as not visible', async () => {
       findCertified.mockReturnValueOnce(['England'])

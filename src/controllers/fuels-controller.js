@@ -277,7 +277,8 @@ async function getAdminFuelById(db, id, logger) {
           nIrelandCertification: 1,
           fuelStatus: 1,
           technicalReview: 1,
-          testResults: 1
+          testResults: 1,
+          legacy: 1
         }
       }
     )
@@ -299,18 +300,25 @@ async function getAdminFuelById(db, id, logger) {
       )
     }
 
+    const isLegacyRecord = item.isLegacyRecord ?? false
+    const legacy = item.legacy ?? {}
+
     return {
       success: true,
       data: {
         id: item.id ?? id,
         name: item.brandName ?? '',
-        applicationId: item.applicationId ?? null,
+        // Legacy records are identified by their legacy application id (e.g. CAA-EA-00000799)
+        applicationId:
+          (isLegacyRecord ? legacy.applicationId : item.applicationId) ?? null,
         supplierType: item.supplierType ?? null,
         status: item.fuelStatus,
         certifications: mapCertifications(item),
         canTogglePublicVisibility: findCertified(item).length > 0,
         isVisibleToPublic: item.isVisibleToPublic !== false,
-        isLegacyRecord: item.isLegacyRecord ?? false,
+        isLegacyRecord,
+        hasLegacyComments:
+          Array.isArray(legacy.comments) && legacy.comments.length > 0,
         technicalReview: item.technicalReview ?? null,
         hasTestResults: hasTestResults(item.testResults)
       }
