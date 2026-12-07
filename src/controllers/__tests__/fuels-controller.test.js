@@ -574,6 +574,22 @@ describe('fuels-controller', () => {
       })
     })
 
+    test.each([['some text'], [['a']], [5]])(
+      'treats non-object testResults %j as not entered',
+      async (testResults) => {
+        findCertified.mockReturnValueOnce([])
+        collection.findOne.mockResolvedValue({
+          id: 'FUEL-5',
+          fuelStatus: 'rejected',
+          testResults
+        })
+
+        const { data } = await getAdminFuelById(db, 'FUEL-5', mockLogger)
+
+        expect(data.hasTestResults).toBe(false)
+      }
+    )
+
     test('reports a hidden fuel as not visible', async () => {
       findCertified.mockReturnValueOnce(['England'])
       collection.findOne.mockResolvedValue({

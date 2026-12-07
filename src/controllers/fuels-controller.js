@@ -244,8 +244,12 @@ async function deleteFuel(db, fuelId, logger) {
 }
 
 // Test results are optional at application stage: true only if a value was entered.
+// Anything other than an object (string, array, number) is treated as not entered.
 const hasTestResults = (testResults) =>
-  Object.values(testResults ?? {}).some(
+  typeof testResults === 'object' &&
+  testResults !== null &&
+  !Array.isArray(testResults) &&
+  Object.values(testResults).some(
     (value) => value !== null && value !== undefined
   )
 
