@@ -271,11 +271,11 @@ describe('1900-01-01 date replacement (agreed takeover date)', () => {
 })
 
 describe('Fuel brand name', () => {
-  test('maps Fuel Name (Title) to brandName', () => {
+  test('maps Product name to brandName', () => {
     const { transform } = ENTITY_CONFIG[ENTITY_TYPES.FUELS]
 
     expect(
-      transform({ 'Fuel ID': 'FUEL001', 'Fuel Name (Title)': 'Smokeless Coal' })
+      transform({ 'Fuel ID': 'FUEL001', 'Product name': 'Smokeless Coal' })
         .brandName
     ).toBe('Smokeless Coal')
   })

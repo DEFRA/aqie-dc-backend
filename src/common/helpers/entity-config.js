@@ -1015,14 +1015,21 @@ function transformToFuel(row) {
     // Fuel application fields
     hasCustomerComplaintsSystem: undefined, // TODO: add row mapping
     fuelBagging: undefined, // TODO: add row mapping
-    brandName: row['Fuel Name (Title)'],
+    // Instructed column was 'Fuel Name (Title)', but the sheet has no such column; 'Product name' is used
+    brandName: row['Product name'],
+    // Instructed columns are kept below for reference; the sheet uses the current headers instead
     fuelDescription: {
-      appearance: row['Point C (Manufacturing Process)'],
-      weight: row['Point D (Form Description)'],
-      composition: row['Point A (Fuel Name / Description)'],
-      sulphurContent: row['Point E (Unit Weight)']
+      // appearance: row['Point C (Manufacturing Process)'],
+      appearance: row['Appearance'],
+      // weight: row['Point D (Form Description)'],
+      weight: row['Weight'],
+      // composition: row['Point A (Fuel Name / Description)'],
+      composition: row['Composition'],
+      // sulphurContent: row['Point E (Unit Weight)']
+      sulphurContent: row['Sulphur content']
     },
-    manufacturingProcess: row['Point B (Product composition)'],
+    // manufacturingProcess: row['Point B (Product composition)'],
+    manufacturingProcess: row['Manufacturing Process'],
     additionalConditions: row['Additional Condition Comments'],
     // Legacy metadata
     isLegacyRecord: true,
