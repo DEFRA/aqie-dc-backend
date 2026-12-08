@@ -41,6 +41,7 @@ import Inert from '@hapi/inert'
 import H2o2 from '@hapi/h2o2'
 import { config } from '../config.js'
 import { getAdminFuels } from '../routes/fuels/get-all-admin-fuels.js'
+import { getFuelActionHistory } from '../routes/fuels/get-fuel-action-history.js'
 
 const router = {
   plugin: {
@@ -138,6 +139,7 @@ const router = {
         updateFuel,
         deleteFuel,
         getAdminFuelById,
+        getFuelActionHistory,
         getFuelReview,
         updateFuelReview,
         recordFuelCheck,
