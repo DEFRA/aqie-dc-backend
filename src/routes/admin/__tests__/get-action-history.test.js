@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { getApplianceActionHistory } from '../get-appliance-action-history.js'
+import { getActionHistory } from '../get-action-history.js'
 import { statusCodes } from '../../../common/constants/status-codes.js'
 
 const { getActionHistoryMock } = vi.hoisted(() => ({
@@ -11,7 +11,7 @@ vi.mock('../../../controllers/action-history-controller.js', () => ({
   getActionHistory: getActionHistoryMock
 }))
 
-describe('GET /api/admin/appliances/{id}/action-history', () => {
+describe('GET /api/admin/{type}/{id}/action-history', () => {
   let mockRequest
   let mockToolkit
 
@@ -25,7 +25,7 @@ describe('GET /api/admin/appliances/{id}/action-history', () => {
     }
 
     mockRequest = {
-      params: { id: 'APP-123' },
+      params: { type: 'appliances', id: 'APP-123' },
       query: { page: 1 },
       db: {},
       logger: { info: vi.fn(), error: vi.fn() }
@@ -33,22 +33,17 @@ describe('GET /api/admin/appliances/{id}/action-history', () => {
   })
 
   test('is a GET on the admin path', () => {
-    expect(getApplianceActionHistory.method).toBe('GET')
-    expect(getApplianceActionHistory.path).toBe(
-      '/api/admin/appliances/{id}/action-history'
-    )
+    expect(getActionHistory.method).toBe('GET')
+    expect(getActionHistory.path).toBe('/api/admin/{type}/{id}/action-history')
   })
 
-  test('returns the history when the appliance exists', async () => {
+  test('returns the history when the resource exists', async () => {
     getActionHistoryMock.mockResolvedValue({
       success: true,
       data: { id: 'APP-123', name: 'Stove', actions: [] }
     })
 
-    const result = await getApplianceActionHistory.handler(
-      mockRequest,
-      mockToolkit
-    )
+    const result = await getActionHistory.handler(mockRequest, mockToolkit)
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -59,10 +54,10 @@ describe('GET /api/admin/appliances/{id}/action-history', () => {
     )
   })
 
-  test('asks the controller for an appliance history', async () => {
+  test('asks the controller for appliance history when type is "appliances"', async () => {
     getActionHistoryMock.mockResolvedValue({ success: true, data: {} })
 
-    await getApplianceActionHistory.handler(mockRequest, mockToolkit)
+    await getActionHistory.handler(mockRequest, mockToolkit)
 
     expect(getActionHistoryMock).toHaveBeenCalledWith(
       mockRequest.db,
@@ -73,11 +68,27 @@ describe('GET /api/admin/appliances/{id}/action-history', () => {
     )
   })
 
+  test('asks the controller for fuel history when type is "fuels"', async () => {
+    getActionHistoryMock.mockResolvedValue({ success: true, data: {} })
+    mockRequest.params.type = 'fuels'
+    mockRequest.params.id = 'FUEL-456'
+
+    await getActionHistory.handler(mockRequest, mockToolkit)
+
+    expect(getActionHistoryMock).toHaveBeenCalledWith(
+      mockRequest.db,
+      'fuel',
+      'FUEL-456',
+      mockRequest.logger,
+      { page: 1 }
+    )
+  })
+
   test('passes the requested page to the controller', async () => {
     getActionHistoryMock.mockResolvedValue({ success: true, data: {} })
     mockRequest.query = { page: 3 }
 
-    await getApplianceActionHistory.handler(mockRequest, mockToolkit)
+    await getActionHistory.handler(mockRequest, mockToolkit)
 
     expect(getActionHistoryMock).toHaveBeenCalledWith(
       mockRequest.db,
@@ -89,7 +100,7 @@ describe('GET /api/admin/appliances/{id}/action-history', () => {
   })
 
   test('validates the page query, defaulting to 1', () => {
-    const { query } = getApplianceActionHistory.options.validate
+    const { query } = getActionHistory.options.validate
 
     expect(query.validate({}).value).toEqual({ page: 1 })
     expect(query.validate({ page: '2' }).value).toEqual({ page: 2 })
@@ -98,17 +109,14 @@ describe('GET /api/admin/appliances/{id}/action-history', () => {
     expect(query.validate({ limit: 50 }).error).toBeDefined()
   })
 
-  test('returns 404 when the appliance does not exist', async () => {
+  test('returns 404 when the resource does not exist', async () => {
     getActionHistoryMock.mockResolvedValue({
       success: false,
-      message: 'Appliance not found',
+      message: 'Resource not found',
       notFound: true
     })
 
-    const result = await getApplianceActionHistory.handler(
-      mockRequest,
-      mockToolkit
-    )
+    const result = await getActionHistory.handler(mockRequest, mockToolkit)
 
     expect(result.statusCode).toBe(statusCodes.notFound)
   })
@@ -116,21 +124,33 @@ describe('GET /api/admin/appliances/{id}/action-history', () => {
   test('turns an unexpected failure into a user-safe 500', async () => {
     getActionHistoryMock.mockRejectedValue(new Error('db exploded'))
 
-    const result = await getApplianceActionHistory.handler(
-      mockRequest,
-      mockToolkit
-    )
+    const result = await getActionHistory.handler(mockRequest, mockToolkit)
 
     expect(result.isBoom).toBe(true)
     expect(result.output.statusCode).toBe(statusCodes.internalServerError)
     expect(result.message).not.toContain('db exploded')
   })
 
-  test('validates the id parameter', () => {
-    const { params } = getApplianceActionHistory.options.validate
+  test('validates the type parameter', () => {
+    const { params } = getActionHistory.options.validate
 
-    expect(params.validate({ id: 'APP-123' }).error).toBeUndefined()
-    expect(params.validate({}).error).toBeDefined()
-    expect(params.validate({ id: 'x'.repeat(65) }).error).toBeDefined()
+    expect(
+      params.validate({ type: 'appliances', id: 'ID' }).error
+    ).toBeUndefined()
+    expect(params.validate({ type: 'fuels', id: 'ID' }).error).toBeUndefined()
+    expect(params.validate({ type: 'invalid', id: 'ID' }).error).toBeDefined()
+    expect(params.validate({ id: 'ID' }).error).toBeDefined()
+  })
+
+  test('validates the id parameter', () => {
+    const { params } = getActionHistory.options.validate
+
+    expect(
+      params.validate({ type: 'appliances', id: 'APP-123' }).error
+    ).toBeUndefined()
+    expect(params.validate({ type: 'appliances' }).error).toBeDefined()
+    expect(
+      params.validate({ type: 'appliances', id: 'x'.repeat(65) }).error
+    ).toBeDefined()
   })
 })
