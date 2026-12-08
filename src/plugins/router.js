@@ -37,6 +37,7 @@ import { updateFuelReview } from '../routes/fuels/update-fuel-review.js'
 import { recordFuelCheck } from '../routes/fuels/record-fuel-check.js'
 import { updateApplianceVisibility } from '../routes/appliances/update-appliance-visibility.js'
 import { getApplianceTypes } from '../routes/appliance-types/get-appliance-types.js'
+import { dataProcessorRoutes } from '../routes/data-processor.js'
 import Inert from '@hapi/inert'
 import H2o2 from '@hapi/h2o2'
 import { config } from '../config.js'
@@ -144,6 +145,9 @@ const router = {
         getFuelById,
         updateFuelCertificationStatus
       ])
+
+      // Data Processor API routes (S3 file retrieval)
+      server.route(dataProcessorRoutes)
     }
   }
 }
