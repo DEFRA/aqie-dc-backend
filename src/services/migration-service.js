@@ -67,9 +67,7 @@ export async function migrateFileToDatabase(
       )
     }
 
-    logger.debug(
-      `[MigrationService.migrateFileToDatabase] ✓ Validation passed`
-    )
+    logger.debug(`[MigrationService.migrateFileToDatabase] ✓ Validation passed`)
 
     // Step 2: Save file buffer to temporary location
     logger.debug(
@@ -198,7 +196,7 @@ function summarizeMigrationResults(results) {
     summary.totalInserted += result.inserted ?? 0
     summary.totalUpdated += result.updated ?? 0
     summary.totalSkipped += result.skipped ?? 0
-    summary.totalErrors += (result.errors?.length ?? 0)
+    summary.totalErrors += result.errors?.length ?? 0
 
     summary.entityResults.push({
       entity: result.entity,

@@ -35,7 +35,9 @@ export async function handleProcessFile(request, h) {
     )
 
     if (!fileName || fileName.trim() === '') {
-      logger.warn(`[Route.processFile] [${requestId}] Invalid fileName provided`)
+      logger.warn(
+        `[Route.processFile] [${requestId}] Invalid fileName provided`
+      )
       return Boom.badRequest('fileName parameter is required')
     }
 

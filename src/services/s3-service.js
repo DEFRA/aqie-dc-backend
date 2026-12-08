@@ -65,7 +65,9 @@ export const getFileFromS3 = async (bucketName, fileName) => {
     const chunks = []
     for await (const chunk of response.Body) {
       chunks.push(chunk)
-      logger.debug(`[S3Service.getFileFromS3] Received chunk of size: ${chunk.length}`)
+      logger.debug(
+        `[S3Service.getFileFromS3] Received chunk of size: ${chunk.length}`
+      )
     }
 
     const fileBuffer = Buffer.concat(chunks)
@@ -121,9 +123,8 @@ export const fileExistsInS3 = async (bucketName, fileName) => {
       `[S3Service.fileExistsInS3] ✗ Error checking file existence - ${error.message}`,
       error
     )
-    throw new S3BackendError(
-      `Failed to check file in S3: ${error.message}`,
-      { cause: error }
-    )
+    throw new S3BackendError(`Failed to check file in S3: ${error.message}`, {
+      cause: error
+    })
   }
 }

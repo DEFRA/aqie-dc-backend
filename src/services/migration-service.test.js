@@ -25,12 +25,7 @@ describe('Migration Service', () => {
       const emptyBuffer = Buffer.from([])
 
       await expect(
-        migrateFileToDatabase(
-          emptyBuffer,
-          'test.xlsx',
-          'appliances',
-          false
-        )
+        migrateFileToDatabase(emptyBuffer, 'test.xlsx', 'appliances', false)
       ).rejects.toThrow(MigrationError)
     })
 
@@ -64,9 +59,7 @@ describe('Migration Service', () => {
       // Mock MongoClient connection to fail
       vi.mock('mongodb', () => ({
         MongoClient: {
-          connect: vi.fn().mockRejectedValueOnce(
-            new Error('Connection failed')
-          )
+          connect: vi.fn().mockRejectedValueOnce(new Error('Connection failed'))
         }
       }))
 

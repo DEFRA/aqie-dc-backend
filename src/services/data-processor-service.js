@@ -4,10 +4,7 @@
  */
 
 import { getFileFromS3, S3BackendError } from './s3-service.js'
-import {
-  migrateFileToDatabase,
-  MigrationError
-} from './migration-service.js'
+import { migrateFileToDatabase, MigrationError } from './migration-service.js'
 import { createLogger } from '#src/common/helpers/logging/logger.js'
 
 const logger = createLogger()
@@ -56,10 +53,9 @@ export async function fetchFileFromS3(bucketName, fileName) {
       `[DataProcessorService.fetchFileFromS3] ✗ Failed to fetch ${fileName} - ${error.message}`,
       error
     )
-    throw new DataProcessorError(
-      `Failed to fetch file: ${error.message}`,
-      { cause: error }
-    )
+    throw new DataProcessorError(`Failed to fetch file: ${error.message}`, {
+      cause: error
+    })
   }
 }
 
@@ -95,10 +91,9 @@ export async function processFile(fileBuffer) {
       `[DataProcessorService.processFile] ✗ File processing failed - ${error.message}`,
       error
     )
-    throw new DataProcessorError(
-      `Failed to process file: ${error.message}`,
-      { cause: error }
-    )
+    throw new DataProcessorError(`Failed to process file: ${error.message}`, {
+      cause: error
+    })
   }
 }
 
@@ -144,10 +139,9 @@ export async function migrateFile(
       `[DataProcessorService.migrateFile] ✗ Migration failed - ${error.message}`,
       error
     )
-    throw new DataProcessorError(
-      `Failed to migrate file: ${error.message}`,
-      { cause: error }
-    )
+    throw new DataProcessorError(`Failed to migrate file: ${error.message}`, {
+      cause: error
+    })
   }
 }
 
