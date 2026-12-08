@@ -243,6 +243,16 @@ async function deleteFuel(db, fuelId, logger) {
   }
 }
 
+// Test results are optional at application stage: true only if a value was entered.
+// Anything other than an object (string, array, number) is treated as not entered.
+const hasTestResults = (testResults) =>
+  typeof testResults === 'object' &&
+  testResults !== null &&
+  !Array.isArray(testResults) &&
+  Object.values(testResults).some(
+    (value) => value !== null && value !== undefined
+  )
+
 /**
  * Admin: get a single fuel record for the admin frontend.
  * The response is fully normalised so the frontend only maps values to labels.
@@ -266,7 +276,8 @@ async function getAdminFuelById(db, id, logger) {
           walesCertification: 1,
           nIrelandCertification: 1,
           fuelStatus: 1,
-          technicalReview: 1
+          technicalReview: 1,
+          testResults: 1
         }
       }
     )
@@ -300,7 +311,8 @@ async function getAdminFuelById(db, id, logger) {
         canTogglePublicVisibility: findCertified(item).length > 0,
         isVisibleToPublic: item.isVisibleToPublic !== false,
         isLegacyRecord: item.isLegacyRecord ?? false,
-        technicalReview: item.technicalReview ?? null
+        technicalReview: item.technicalReview ?? null,
+        hasTestResults: hasTestResults(item.testResults)
       }
     }
   } catch (error) {
