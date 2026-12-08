@@ -253,6 +253,21 @@ const hasTestResults = (testResults) =>
     (value) => value !== null && value !== undefined
   )
 
+// Legacy records were migrated without going through the new application process, so
+// (as for appliances) the frontend uses legacy.applicationId for them. Always returned
+// as an object so the frontend needs no null checks.
+function getLegacyFuelDetails(item) {
+  const legacy = item.legacy ?? {}
+
+  return {
+    isLegacyRecord: item.isLegacyRecord ?? false,
+    legacy: {
+      applicationId: legacy.applicationId ?? null,
+      comments: Array.isArray(legacy.comments) ? legacy.comments : []
+    }
+  }
+}
+
 /**
  * Admin: get a single fuel record for the admin frontend.
  * The response is fully normalised so the frontend only maps values to labels.
@@ -277,7 +292,8 @@ async function getAdminFuelById(db, id, logger) {
           nIrelandCertification: 1,
           fuelStatus: 1,
           technicalReview: 1,
-          testResults: 1
+          testResults: 1,
+          legacy: 1
         }
       }
     )
@@ -305,12 +321,12 @@ async function getAdminFuelById(db, id, logger) {
         id: item.id ?? id,
         name: item.brandName ?? '',
         applicationId: item.applicationId ?? null,
+        ...getLegacyFuelDetails(item),
         supplierType: item.supplierType ?? null,
         status: item.fuelStatus,
         certifications: mapCertifications(item),
         canTogglePublicVisibility: findCertified(item).length > 0,
         isVisibleToPublic: item.isVisibleToPublic !== false,
-        isLegacyRecord: item.isLegacyRecord ?? false,
         technicalReview: item.technicalReview ?? null,
         hasTestResults: hasTestResults(item.testResults)
       }

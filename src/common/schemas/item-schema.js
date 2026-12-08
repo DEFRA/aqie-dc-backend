@@ -476,6 +476,11 @@ export const fuelSchema = Joi.object({
       'When the appliance was created in our system (server-generated)'
     ),
   // End of fuel application fields
+  //Legacy record fields (additional fields from DB migration)
+  legacy: Joi.object({
+    comments: Joi.array().optional().description('Legacy comments'),
+    applicationId: Joi.string().optional().description('Legacy application ID')
+  }).optional(),
   //Reviews/Certifications
   technicalReview: Joi.object({
     status: Joi.string()
