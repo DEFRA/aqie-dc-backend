@@ -514,7 +514,7 @@ describe('fuels-controller', () => {
           isLegacyRecord: false,
           technicalReview: { status: 'accepted' },
           hasTestResults: false,
-          hasLegacyComments: false
+          legacy: { applicationId: null, comments: [] }
         }
       })
       expect(mockLogger.warn).not.toHaveBeenCalled()
@@ -591,7 +591,7 @@ describe('fuels-controller', () => {
       }
     )
 
-    test('uses the legacy application id and reports legacy comments for a legacy fuel', async () => {
+    test('returns the legacy application id and comments for a legacy fuel', async () => {
       findCertified.mockReturnValueOnce([])
       collection.findOne.mockResolvedValue({
         id: 'FUEL-6',
@@ -604,13 +604,13 @@ describe('fuels-controller', () => {
       const { data } = await getAdminFuelById(db, 'FUEL-6', mockLogger)
 
       expect(data).toMatchObject({
-        applicationId: 'CAA-EA-00000799',
+        applicationId: '1234-0001',
         isLegacyRecord: true,
-        hasLegacyComments: true
+        legacy: { applicationId: 'CAA-EA-00000799', comments: ['Imported'] }
       })
     })
 
-    test('reports no legacy comments when the legacy block is missing or empty', async () => {
+    test('returns empty legacy details when the legacy block is missing or empty', async () => {
       findCertified.mockReturnValue([])
       collection.findOne.mockResolvedValue({
         id: 'FUEL-7',
@@ -621,7 +621,7 @@ describe('fuels-controller', () => {
       const { data } = await getAdminFuelById(db, 'FUEL-7', mockLogger)
 
       expect(data.applicationId).toBeNull()
-      expect(data.hasLegacyComments).toBe(false)
+      expect(data.legacy).toEqual({ applicationId: null, comments: [] })
     })
 
     test('reports a hidden fuel as not visible', async () => {
