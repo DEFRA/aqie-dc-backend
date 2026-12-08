@@ -512,6 +512,7 @@ describe('fuels-controller', () => {
           canTogglePublicVisibility: true,
           isVisibleToPublic: true,
           isLegacyRecord: false,
+          legacy: { applicationId: null, comments: [] },
           technicalReview: { status: 'accepted' },
           hasTestResults: false
         }

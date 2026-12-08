@@ -5,6 +5,11 @@
 
 import ExcelJS from 'exceljs'
 import { ENTITY_CONFIG } from '../common/helpers/entity-config.js'
+import {
+  formatMigrationIssueSummary,
+  resetMigrationIssues,
+  setMigrationIssueRecording
+} from '../common/helpers/migration-issues.js'
 // TEMPORARY (mapping report): remove with the block at the end of this file
 import { applianceSchema } from '../common/schemas/item-schema.js'
 
@@ -123,7 +128,8 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
         continue
       }
 
-      const newId = generateId ? generateId(lastId) : null
+      // Appliances use lastId to continue the sequence; fuels derive the id from the row
+      const newId = generateId ? generateId({ lastId, row }) : null
       if (newId) {
         document[uniqueKey] = newId
       }
@@ -185,7 +191,7 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
 export async function importFromExcel(db, filePath, entities, options = {}) {
   const { verbose = false } = options
   const allResults = []
-
+  resetMigrationIssues()
   for (const { type, sheetName } of entities) {
     const entityConfig = ENTITY_CONFIG[type]
 
@@ -214,6 +220,8 @@ export async function importFromExcel(db, filePath, entities, options = {}) {
       })
     }
   }
+
+  process.stdout.write(`${formatMigrationIssueSummary()}\n`)
 
   // TEMPORARY (mapping report): delete this line with the block at the end of the file
   if (entities.some(({ type }) => type === 'appliances')) {
@@ -333,7 +341,7 @@ const APPLIANCE_FIELD_MAPPING = [
   [
     'Reviewer Reject/Approve/Assign Date, Reviewed By (User), Submitted By (User)',
     'technicalReview.{status, reviewedAt, reviewedBy}',
-    'latest of reject/approve date wins (same-day tie or unreadable: decided by country publish dates, logged; see docs/appliance-migration-actions-mapping.md); no review = accepted if certified anywhere, else rejected by System if no reviewer assigned and no country Publish Date, otherwise accepted by System; both hidden with a legacy.comments note (logged)'
+    'latest of reject/approve date wins (same-day tie or unreadable: decided by country publish dates, logged; see docs/appliance-migration-actions-mapping.md); no review = accepted if certified anywhere, else accepted by System (reviewedAt = import date); always hidden from the public with a legacy.comments note, which flags it for a check when no reviewer is assigned and no country has a Publish Date (logged)'
   ],
   [
     '(derived)',
@@ -379,7 +387,7 @@ async function printMappingReport(filePath) {
   const { log, warn } = console
   console.log = () => {}
   console.warn = () => {}
-
+  setMigrationIssueRecording(false)
   try {
     for (const { row } of rows) {
       for (const header of headers) {
@@ -412,6 +420,7 @@ async function printMappingReport(filePath) {
   } finally {
     console.log = log
     console.warn = warn
+    setMigrationIssueRecording(true)
   }
 
   const allPaths = schemaPaths(applianceSchema.describe())

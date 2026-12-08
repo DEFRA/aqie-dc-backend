@@ -270,6 +270,7 @@ async function getAdminFuelById(db, id, logger) {
           applicationId: 1,
           supplierType: 1,
           isLegacyRecord: 1,
+          legacy: 1,
           isVisibleToPublic: 1,
           englandCertification: 1,
           scotlandCertification: 1,
@@ -311,6 +312,11 @@ async function getAdminFuelById(db, id, logger) {
         canTogglePublicVisibility: findCertified(item).length > 0,
         isVisibleToPublic: item.isVisibleToPublic !== false,
         isLegacyRecord: item.isLegacyRecord ?? false,
+        // The frontend reads legacy.comments for every record, so it is always an object
+        legacy: {
+          applicationId: item.legacy?.applicationId ?? null,
+          comments: item.legacy?.comments ?? []
+        },
         technicalReview: item.technicalReview ?? null,
         hasTestResults: hasTestResults(item.testResults)
       }
