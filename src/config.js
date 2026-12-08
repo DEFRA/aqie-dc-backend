@@ -206,6 +206,34 @@ const config = convict({
         default: 'http://localhost:4566',
         env: 'AWS_SQS_ENDPOINT'
       }
+    },
+    s3: {
+      retrieval: {
+        enabled: {
+          doc: 'Enable S3 file retrieval service',
+          format: Boolean,
+          default: true,
+          env: 'AWS_S3_RETRIEVAL_ENABLED'
+        },
+        defaultBucket: {
+          doc: 'Default S3 bucket for file retrieval',
+          format: String,
+          default: 'dev-aqie-dc-uploads-c63f2',
+          env: 'AWS_S3_RETRIEVAL_BUCKET'
+        },
+        migrationEnabled: {
+          doc: 'Enable automatic migration after S3 file retrieval',
+          format: Boolean,
+          default: false,
+          env: 'AWS_S3_MIGRATION_ENABLED'
+        },
+        defaultMigrationType: {
+          doc: 'Default entity type for auto-migration (appliances, fuels, both)',
+          format: ['appliances', 'fuels', 'both'],
+          default: 'both',
+          env: 'AWS_S3_MIGRATION_TYPE'
+        }
+      }
     }
   }
 })
