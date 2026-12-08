@@ -45,10 +45,7 @@ describe('GET /api/admin/fuels/{id}/action-history', () => {
       data: { id: 'FUEL-123', name: 'Premium Gas', actions: [] }
     })
 
-    const result = await getFuelActionHistory.handler(
-      mockRequest,
-      mockToolkit
-    )
+    const result = await getFuelActionHistory.handler(mockRequest, mockToolkit)
 
     expect(result).toEqual(
       expect.objectContaining({
@@ -105,10 +102,7 @@ describe('GET /api/admin/fuels/{id}/action-history', () => {
       notFound: true
     })
 
-    const result = await getFuelActionHistory.handler(
-      mockRequest,
-      mockToolkit
-    )
+    const result = await getFuelActionHistory.handler(mockRequest, mockToolkit)
 
     expect(result.statusCode).toBe(statusCodes.notFound)
   })
@@ -116,10 +110,7 @@ describe('GET /api/admin/fuels/{id}/action-history', () => {
   test('turns an unexpected failure into a user-safe 500', async () => {
     getActionHistoryMock.mockRejectedValue(new Error('db exploded'))
 
-    const result = await getFuelActionHistory.handler(
-      mockRequest,
-      mockToolkit
-    )
+    const result = await getFuelActionHistory.handler(mockRequest, mockToolkit)
 
     expect(result.isBoom).toBe(true)
     expect(result.output.statusCode).toBe(statusCodes.internalServerError)
