@@ -34,9 +34,7 @@ describe('GET /api/admin/{type}/{id}/action-history', () => {
 
   test('is a GET on the admin path', () => {
     expect(getActionHistory.method).toBe('GET')
-    expect(getActionHistory.path).toBe(
-      '/api/admin/{type}/{id}/action-history'
-    )
+    expect(getActionHistory.path).toBe('/api/admin/{type}/{id}/action-history')
   })
 
   test('returns the history when the resource exists', async () => {
@@ -136,7 +134,9 @@ describe('GET /api/admin/{type}/{id}/action-history', () => {
   test('validates the type parameter', () => {
     const { params } = getActionHistory.options.validate
 
-    expect(params.validate({ type: 'appliances', id: 'ID' }).error).toBeUndefined()
+    expect(
+      params.validate({ type: 'appliances', id: 'ID' }).error
+    ).toBeUndefined()
     expect(params.validate({ type: 'fuels', id: 'ID' }).error).toBeUndefined()
     expect(params.validate({ type: 'invalid', id: 'ID' }).error).toBeDefined()
     expect(params.validate({ id: 'ID' }).error).toBeDefined()
@@ -145,8 +145,12 @@ describe('GET /api/admin/{type}/{id}/action-history', () => {
   test('validates the id parameter', () => {
     const { params } = getActionHistory.options.validate
 
-    expect(params.validate({ type: 'appliances', id: 'APP-123' }).error).toBeUndefined()
+    expect(
+      params.validate({ type: 'appliances', id: 'APP-123' }).error
+    ).toBeUndefined()
     expect(params.validate({ type: 'appliances' }).error).toBeDefined()
-    expect(params.validate({ type: 'appliances', id: 'x'.repeat(65) }).error).toBeDefined()
+    expect(
+      params.validate({ type: 'appliances', id: 'x'.repeat(65) }).error
+    ).toBeDefined()
   })
 })
