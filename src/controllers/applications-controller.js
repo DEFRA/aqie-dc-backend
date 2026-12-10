@@ -3,6 +3,7 @@ import {
   getFullAddress
 } from '../common/helpers/data-transformer.js'
 import {
+  countOutstandingItems,
   groupItemsByTechReviewStatus,
   isApplicationReviewComplete
 } from '../common/helpers/review-status.js'
@@ -259,7 +260,8 @@ async function getApplicationById(db, applicationId, logger, groupBy) {
           ? groupItemsByTechReviewStatus(linkedItems)
           : linkedItems,
         ...(isGrouped && {
-          applicationReviewComplete: isApplicationReviewComplete(linkedItems)
+          applicationReviewComplete: isApplicationReviewComplete(linkedItems),
+          outstandingItemCount: countOutstandingItems(linkedItems)
         })
       }
     }
