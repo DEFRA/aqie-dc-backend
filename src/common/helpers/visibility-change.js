@@ -1,5 +1,5 @@
 import Joi from 'joi'
-import { updateApplianceVisibility } from '../../controllers/appliances-controller.js'
+import { updateItemVisibility } from './item-visibility.js'
 import { createResultHandler } from './route-response.js'
 
 const MAX_LENGTH = 255
@@ -33,7 +33,7 @@ export function createVisibilityRoute({ entityType, path, tag }) {
     },
     handler: createResultHandler(
       (request) =>
-        updateApplianceVisibility(
+        updateItemVisibility(
           request.db,
           request.params.id,
           request.payload.isVisibleToPublic,
