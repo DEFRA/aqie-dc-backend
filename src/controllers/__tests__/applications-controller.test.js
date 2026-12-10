@@ -756,6 +756,7 @@ describe('applications-controller', () => {
       expect(result.data.linkedItems.accepted).toHaveLength(1)
       expect(result.data.linkedItems.rejected).toHaveLength(1)
       expect(result.data.applicationReviewComplete).toBe(false)
+      expect(result.data.outstandingItemCount).toBe(2)
     })
 
     test('sets applicationReviewComplete to true when no items are pending', async () => {
@@ -786,6 +787,7 @@ describe('applications-controller', () => {
       )
 
       expect(result.data.applicationReviewComplete).toBe(true)
+      expect(result.data.outstandingItemCount).toBe(0)
     })
 
     test('returns empty groups when no linked items exist and grouping is requested', async () => {

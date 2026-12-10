@@ -143,3 +143,7 @@ export const isItemReviewed = (item) =>
 
 export const isApplicationReviewComplete = (items = []) =>
   items.length > 0 && items.every(isItemReviewed)
+
+// Number of items still waiting for an accepted/rejected decision.
+export const countOutstandingItems = (items = []) =>
+  items.filter((item) => !isItemReviewed(item)).length
