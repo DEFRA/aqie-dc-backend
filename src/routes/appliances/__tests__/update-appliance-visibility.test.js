@@ -7,8 +7,8 @@ const { updateApplianceVisibilityMock } = vi.hoisted(() => ({
   updateApplianceVisibilityMock: vi.fn()
 }))
 
-vi.mock('../../../controllers/appliances-controller.js', () => ({
-  updateApplianceVisibility: updateApplianceVisibilityMock
+vi.mock('../../../common/helpers/item-visibility.js', () => ({
+  updateItemVisibility: updateApplianceVisibilityMock
 }))
 
 describe('PATCH /appliances/{id}/visibility', () => {
