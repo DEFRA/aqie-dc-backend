@@ -93,7 +93,13 @@ async function insertLinkedItems(
   const itemsToInsert = items.map((item) => {
     const id = item.id || generateNextId(lastItemId)
     lastItemId = id
-    return { ...item, id, applicationId }
+    // Items that failed schema validation are saved without defaults, so make sure a review status exists
+    return {
+      ...item,
+      id,
+      applicationId,
+      technicalReview: { status: 'new', ...item.technicalReview }
+    }
   })
 
   const itemsResult = await itemsCollection.insertMany(
