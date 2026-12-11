@@ -169,11 +169,9 @@ async function recordApplianceCheck(db, id, check, result, logger, data) {
 
     const updates = buildCheckUpdatePayload(group, check, result, data)
 
-    // Records saved with validation warnings may have no status stored; the frontend treats that as 'new'
-    if (
-      !item.technicalReview?.status ||
-      item.technicalReview.status === 'new'
-    ) {
+    // Any edit puts the review back in progress, including after a final decision, so a new decision is needed.
+    // Records saved with validation warnings may have no status stored.
+    if (item.technicalReview?.status !== 'in_review') {
       updates.technicalReview.status = 'in_review'
     }
 
