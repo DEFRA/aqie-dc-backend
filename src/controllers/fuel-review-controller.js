@@ -172,7 +172,11 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
 
     const updates = buildCheckUpdatePayload(group, check, result, data)
 
-    if (item.technicalReview?.status === 'new') {
+    // Records saved with validation warnings may have no status stored; the frontend treats that as 'new'
+    if (
+      !item.technicalReview?.status ||
+      item.technicalReview.status === 'new'
+    ) {
       updates.technicalReview.status = 'in_review'
     }
 

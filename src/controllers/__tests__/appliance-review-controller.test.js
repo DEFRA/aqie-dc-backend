@@ -546,6 +546,21 @@ describe('appliance-review-controller', () => {
       })
     }
 
+    test('moves a review with no stored status to in_review', async () => {
+      existingReview(undefined)
+
+      await recordApplianceCheck(
+        db,
+        'APP-1',
+        'technicalDrawings',
+        true,
+        mockLogger
+      )
+
+      const [, update] = collection.updateOne.mock.calls[0]
+      expect(update.$set['technicalReview.status']).toBe('in_review')
+    })
+
     test('records a documentation check as passed', async () => {
       existingReview('in_review')
 
