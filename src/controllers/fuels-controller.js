@@ -328,7 +328,8 @@ async function getAdminFuelById(db, id, logger) {
         canTogglePublicVisibility: findCertified(item).length > 0,
         isVisibleToPublic: item.isVisibleToPublic !== false,
         technicalReview: item.technicalReview ?? null,
-        hasTestResults: hasTestResults(item.testResults)
+        hasTestResults: hasTestResults(item.testResults),
+        testResults: item.testResults ?? null
       }
     }
   } catch (error) {
