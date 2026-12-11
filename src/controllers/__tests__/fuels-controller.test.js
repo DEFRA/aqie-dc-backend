@@ -514,6 +514,7 @@ describe('fuels-controller', () => {
           isLegacyRecord: false,
           technicalReview: { status: 'accepted' },
           hasTestResults: false,
+          testResults: null,
           legacy: { applicationId: null, comments: [] }
         }
       })
@@ -571,7 +572,8 @@ describe('fuels-controller', () => {
           reviewedAt: '2026-01-10T00:00:00.000Z',
           reviewedBy: { name: 'Calvin May' }
         },
-        hasTestResults: true
+        hasTestResults: true,
+        testResults: { smokeEmission: 1.2, sulphurContent: null }
       })
     })
 
