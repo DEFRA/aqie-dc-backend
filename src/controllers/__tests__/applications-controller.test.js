@@ -318,6 +318,18 @@ describe('applications-controller', () => {
       expect(applianceCollection.insertMany).toHaveBeenCalled()
     })
 
+    test('defaults technicalReview status to new when the item has none', async () => {
+      await createApplication(
+        client,
+        db,
+        { type: 'appliance', appliances: [{ modelName: 'Model X' }] },
+        mockLogger
+      )
+
+      const [docs] = applianceCollection.insertMany.mock.calls[0]
+      expect(docs[0].technicalReview.status).toBe('new')
+    })
+
     test('creates application without appliances', async () => {
       const payload = {
         type: 'appliance',
