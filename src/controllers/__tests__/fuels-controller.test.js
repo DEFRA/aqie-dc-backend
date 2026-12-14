@@ -514,7 +514,8 @@ describe('fuels-controller', () => {
           isLegacyRecord: false,
           legacy: { applicationId: null, comments: [] },
           technicalReview: { status: 'accepted' },
-          hasTestResults: false
+          hasTestResults: false,
+          testResults: null
         }
       })
       expect(mockLogger.warn).not.toHaveBeenCalled()
@@ -571,7 +572,8 @@ describe('fuels-controller', () => {
           reviewedAt: '2026-01-10T00:00:00.000Z',
           reviewedBy: { name: 'Calvin May' }
         },
-        hasTestResults: true
+        hasTestResults: true,
+        testResults: { smokeEmission: 1.2, sulphurContent: null }
       })
     })
 
@@ -590,6 +592,39 @@ describe('fuels-controller', () => {
         expect(data.hasTestResults).toBe(false)
       }
     )
+
+    test('returns the legacy application id and comments for a legacy fuel', async () => {
+      findCertified.mockReturnValueOnce([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-6',
+        applicationId: '1234-0001',
+        isLegacyRecord: true,
+        fuelStatus: 'live',
+        legacy: { applicationId: 'CAA-EA-00000799', comments: ['Imported'] }
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-6', mockLogger)
+
+      expect(data).toMatchObject({
+        applicationId: '1234-0001',
+        isLegacyRecord: true,
+        legacy: { applicationId: 'CAA-EA-00000799', comments: ['Imported'] }
+      })
+    })
+
+    test('returns empty legacy details when the legacy block is missing or empty', async () => {
+      findCertified.mockReturnValue([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-7',
+        isLegacyRecord: true,
+        legacy: { comments: [] }
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-7', mockLogger)
+
+      expect(data.applicationId).toBeNull()
+      expect(data.legacy).toEqual({ applicationId: null, comments: [] })
+    })
 
     test('reports a hidden fuel as not visible', async () => {
       findCertified.mockReturnValueOnce(['England'])

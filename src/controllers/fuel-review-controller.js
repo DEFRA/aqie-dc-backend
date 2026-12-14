@@ -172,7 +172,9 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
 
     const updates = buildCheckUpdatePayload(group, check, result, data)
 
-    if (item.technicalReview?.status === 'new') {
+    // Any edit puts the review back in progress, including after a final decision, so a new decision is needed.
+    // Records saved with validation warnings may have no status stored.
+    if (item.technicalReview?.status !== 'in_review') {
       updates.technicalReview.status = 'in_review'
     }
 

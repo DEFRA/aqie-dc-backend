@@ -318,6 +318,18 @@ describe('applications-controller', () => {
       expect(applianceCollection.insertMany).toHaveBeenCalled()
     })
 
+    test('defaults technicalReview status to new when the item has none', async () => {
+      await createApplication(
+        client,
+        db,
+        { type: 'appliance', appliances: [{ modelName: 'Model X' }] },
+        mockLogger
+      )
+
+      const [docs] = applianceCollection.insertMany.mock.calls[0]
+      expect(docs[0].technicalReview.status).toBe('new')
+    })
+
     test('creates application without appliances', async () => {
       const payload = {
         type: 'appliance',
@@ -756,6 +768,7 @@ describe('applications-controller', () => {
       expect(result.data.linkedItems.accepted).toHaveLength(1)
       expect(result.data.linkedItems.rejected).toHaveLength(1)
       expect(result.data.applicationReviewComplete).toBe(false)
+      expect(result.data.outstandingItemCount).toBe(2)
     })
 
     test('sets applicationReviewComplete to true when no items are pending', async () => {
@@ -786,6 +799,7 @@ describe('applications-controller', () => {
       )
 
       expect(result.data.applicationReviewComplete).toBe(true)
+      expect(result.data.outstandingItemCount).toBe(0)
     })
 
     test('returns empty groups when no linked items exist and grouping is requested', async () => {
