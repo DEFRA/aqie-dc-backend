@@ -546,6 +546,21 @@ describe('appliance-review-controller', () => {
       })
     }
 
+    test('moves a review with no stored status to in_review', async () => {
+      existingReview(undefined)
+
+      await recordApplianceCheck(
+        db,
+        'APP-1',
+        'technicalDrawings',
+        true,
+        mockLogger
+      )
+
+      const [, update] = collection.updateOne.mock.calls[0]
+      expect(update.$set['technicalReview.status']).toBe('in_review')
+    })
+
     test('records a documentation check as passed', async () => {
       existingReview('in_review')
 
@@ -1407,21 +1422,24 @@ describe('appliance-review-controller', () => {
       expect(update.$set).not.toHaveProperty('technicalReview.status')
     })
 
-    test('does not undo a decision that has already been made', async () => {
-      existingReview('accepted')
+    test.each(['accepted', 'rejected'])(
+      'moves a %s review back to in_review when a check is edited',
+      async (status) => {
+        existingReview(status)
 
-      await recordApplianceCheck(
-        db,
-        'APP-1',
-        'technicalDrawings',
-        true,
-        mockLogger
-      )
+        await recordApplianceCheck(
+          db,
+          'APP-1',
+          'conformityMark',
+          false,
+          mockLogger
+        )
 
-      const [, update] = collection.updateOne.mock.calls[0]
+        const [, update] = collection.updateOne.mock.calls[0]
 
-      expect(update.$set).not.toHaveProperty('technicalReview.status')
-    })
+        expect(update.$set['technicalReview.status']).toBe('in_review')
+      }
+    )
 
     test('updates only the requested field instead of replacing the review object', async () => {
       existingReview('in_review')

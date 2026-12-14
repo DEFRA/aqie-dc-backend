@@ -19,7 +19,6 @@ import { getApplianceById } from '../routes/appliances/get-appliance-by-id.js'
 import { recordApplianceCheck } from '../routes/appliances/record-appliance-check.js'
 import { getAllAdminAppliances } from '../routes/appliances/get-all-admin-appliances.js'
 import { getAdminApplianceById } from '../routes/appliances/get-admin-appliance-by-id.js'
-import { getApplianceActionHistory } from '../routes/appliances/get-appliance-action-history.js'
 import { updateAppliance } from '../routes/appliances/update-appliance.js'
 import { updateCertificationStatus } from '../routes/appliances/update-certification-status.js'
 import { deleteAppliance } from '../routes/appliances/delete-appliance.js'
@@ -36,11 +35,13 @@ import { getFuelReview } from '../routes/fuels/get-fuel-review.js'
 import { updateFuelReview } from '../routes/fuels/update-fuel-review.js'
 import { recordFuelCheck } from '../routes/fuels/record-fuel-check.js'
 import { updateApplianceVisibility } from '../routes/appliances/update-appliance-visibility.js'
+import { updateFuelVisibility } from '../routes/fuels/update-fuel-visibility.js'
 import { getApplianceTypes } from '../routes/appliance-types/get-appliance-types.js'
 import Inert from '@hapi/inert'
 import H2o2 from '@hapi/h2o2'
 import { config } from '../config.js'
 import { getAdminFuels } from '../routes/fuels/get-all-admin-fuels.js'
+import { getActionHistory } from '../routes/admin/get-action-history.js'
 
 const router = {
   plugin: {
@@ -118,7 +119,6 @@ const router = {
         getAllAppliances,
         getAllAdminAppliances,
         getAdminApplianceById,
-        getApplianceActionHistory,
         getApplianceReview,
         getApplianceById,
         recordApplianceCheck,
@@ -142,8 +142,12 @@ const router = {
         updateFuelReview,
         recordFuelCheck,
         getFuelById,
-        updateFuelCertificationStatus
+        updateFuelCertificationStatus,
+        updateFuelVisibility
       ])
+
+      // Admin routes (shared across resources)
+      server.route([getActionHistory])
     }
   }
 }

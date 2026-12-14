@@ -149,6 +149,33 @@ describe('fuel-review-controller', () => {
   })
 
   describe('recordFuelCheck', () => {
+    test.each(['accepted', 'rejected'])(
+      'moves a %s review back to in_review when a check is edited',
+      async (status) => {
+        collection.findOne
+          .mockResolvedValueOnce({
+            supplierType: 'Rebrand',
+            technicalReview: { status }
+          })
+          .mockResolvedValueOnce({ id: 'FUEL-1' })
+        collection.updateOne.mockResolvedValue({ matchedCount: 1 })
+
+        await recordFuelCheck(
+          db,
+          'FUEL-1',
+          'manufacturerLetter',
+          false,
+          mockLogger
+        )
+
+        const [, update] = collection.updateOne.mock.calls.at(-1)
+        expect(update.$set).toHaveProperty(
+          'technicalReview.status',
+          'in_review'
+        )
+      }
+    )
+
     test('records a check and moves a new review to in_review', async () => {
       collection.findOne
         .mockResolvedValueOnce({
@@ -202,28 +229,6 @@ describe('fuel-review-controller', () => {
         'technicalReview.listingChecks.fuelDetails',
         true
       )
-      expect(update.$set).not.toHaveProperty('technicalReview.status')
-    })
-
-    test('does not change a decided review status', async () => {
-      collection.findOne
-        .mockResolvedValueOnce({
-          supplierType: 'Rebrand',
-          technicalReview: { status: 'accepted' }
-        })
-        .mockResolvedValueOnce({ id: 'FUEL-1' })
-      collection.updateOne.mockResolvedValue({ matchedCount: 1 })
-
-      await recordFuelCheck(
-        db,
-        'FUEL-1',
-        'fuelDetails',
-        true,
-        mockLogger,
-        undefined
-      )
-
-      const [, update] = collection.updateOne.mock.calls.at(-1)
       expect(update.$set).not.toHaveProperty('technicalReview.status')
     })
 

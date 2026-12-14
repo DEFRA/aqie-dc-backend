@@ -3,6 +3,7 @@ import {
   getFullAddress
 } from '../common/helpers/data-transformer.js'
 import {
+  countOutstandingItems,
   groupItemsByTechReviewStatus,
   isApplicationReviewComplete
 } from '../common/helpers/review-status.js'
@@ -92,7 +93,13 @@ async function insertLinkedItems(
   const itemsToInsert = items.map((item) => {
     const id = item.id || generateNextId(lastItemId)
     lastItemId = id
-    return { ...item, id, applicationId }
+    // Items that failed schema validation are saved without defaults, so make sure a review status exists
+    return {
+      ...item,
+      id,
+      applicationId,
+      technicalReview: { status: 'new', ...item.technicalReview }
+    }
   })
 
   const itemsResult = await itemsCollection.insertMany(
@@ -259,7 +266,8 @@ async function getApplicationById(db, applicationId, logger, groupBy) {
           ? groupItemsByTechReviewStatus(linkedItems)
           : linkedItems,
         ...(isGrouped && {
-          applicationReviewComplete: isApplicationReviewComplete(linkedItems)
+          applicationReviewComplete: isApplicationReviewComplete(linkedItems),
+          outstandingItemCount: countOutstandingItems(linkedItems)
         })
       }
     }

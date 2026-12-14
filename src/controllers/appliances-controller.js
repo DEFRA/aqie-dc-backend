@@ -4,16 +4,12 @@ import {
   toDotted
 } from '../common/helpers/data-transformer.js'
 import {
-  CERTIFICATION_FIELDS,
   COUNTRY_CERTIFICATION_FIELDS,
   CERTIFIED_STATUS,
   findCertified,
   findNotYetNotifiedCountries,
   mapCertifications
 } from '../common/helpers/certification.js'
-import { calculateItemStatus } from '../common/helpers/item-status.js'
-import { toUserActor } from '../common/helpers/action-history.js'
-import { validateApplicationType } from '../common/helpers/application-type.js'
 import {
   ensureLogger,
   escapeRegex,
@@ -400,81 +396,6 @@ async function getAdminApplianceById(db, id, logger) {
   }
 }
 
-/**
-- Set public visibility for an appliance or fuel and recalculate its status
- *
-- @param {{ name: string, email?: string }} reviewedBy - signed-in user who clicked
-- @param {'appliance'|'fuel'} [type]
- */
-async function updateApplianceVisibility(
-  db,
-  id,
-  isVisibleToPublic,
-  logger,
-  reviewedBy,
-  type = 'appliance'
-) {
-  ensureLogger(logger)
-  const applicationTypeDetails = validateApplicationType(type, logger)
-  if (!applicationTypeDetails) {
-    throw new Error(`Unsupported item type: ${type}`)
-  }
-  const { collectionName } = applicationTypeDetails
-  if (!reviewedBy?.name) {
-    throw new Error('reviewedBy is required')
-  }
-  const label = type === 'fuel' ? 'Fuel' : 'Appliance'
-  try {
-    const collection = db.collection(collectionName)
-    const item = await collection.findOne(
-      { id },
-      {
-        projection: {
-          'technicalReview.status': 1,
-          ...Object.fromEntries(
-            CERTIFICATION_FIELDS.map((field) => [`${field}.status`, 1])
-          ),
-          _id: 0
-        }
-      }
-    )
-
-    if (!item) {
-      return { success: false, message: `${label} not found`, notFound: true }
-    }
-
-    // Mirrors calculateItemStatus: visibility only affects accepted, certified items
-    const canTogglePublicVisibility =
-      item.technicalReview?.status === 'accepted' &&
-      findCertified(item).length > 0
-
-    if (!canTogglePublicVisibility) {
-      return {
-        success: false,
-        message: `${label} visibility can only change once its technical review is accepted and it is certified in at least one country`,
-        incomplete: true
-      }
-    }
-
-    await collection.updateOne(
-      { id },
-      { $set: { isVisibleToPublic, updatedAt: new Date() } }
-    )
-
-    await calculateItemStatus(db, type, id, {
-      logger,
-      actor: toUserActor(reviewedBy)
-    })
-
-    logger.info(`${label} visibility set to ${isVisibleToPublic}: ${id}`)
-
-    return { success: true }
-  } catch (error) {
-    logger.error(error, `Failed to update ${label.toLowerCase()} visibility`)
-    throw error
-  }
-}
-
 export {
   createAppliance,
   getAllAppliances,
@@ -482,6 +403,5 @@ export {
   updateAppliance,
   deleteAppliance,
   getAllAdminAppliances,
-  getAdminApplianceById,
-  updateApplianceVisibility
+  getAdminApplianceById
 }
