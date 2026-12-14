@@ -515,8 +515,7 @@ describe('fuels-controller', () => {
           legacy: { applicationId: null, comments: [] },
           technicalReview: { status: 'accepted' },
           hasTestResults: false,
-          testResults: null,
-          legacy: { applicationId: null, comments: [] }
+          testResults: null
         }
       })
       expect(mockLogger.warn).not.toHaveBeenCalled()

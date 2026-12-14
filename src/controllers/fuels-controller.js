@@ -293,8 +293,7 @@ async function getAdminFuelById(db, id, logger) {
           nIrelandCertification: 1,
           fuelStatus: 1,
           technicalReview: 1,
-          testResults: 1,
-          legacy: 1
+          testResults: 1
         }
       }
     )
