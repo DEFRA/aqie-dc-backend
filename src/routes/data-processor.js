@@ -97,14 +97,15 @@ export async function handleProcessFile(request, h) {
  * Retrieve, process, and migrate a file from S3
  */
 export async function handleProcessAndMigrateFile(request, h) {
-  const fileName = request.query.fileName || 'example.xlsx'
+  // The source file name is a secret supplied via MIGRATION_FILE_NAME; never log or return it
+  const fileName = config.get('migrationFileName')
   const bucketName = config.get('cdpUploader.s3Bucket')
   const requestId = request.headers['x-cdp-request-id'] || 'unknown'
   const entityType = request.query.entityType || 'both'
   const verbose = request.query.verbose === 'true' || false
 
   logger.info(
-    `[Route.processAndMigrateFile] ✓ Request received - ID: ${requestId}, File: ${fileName}, Type: ${entityType}`
+    `[Route.processAndMigrateFile] ✓ Request received - ID: ${requestId}, Type: ${entityType}`
   )
 
   try {
@@ -114,9 +115,9 @@ export async function handleProcessAndMigrateFile(request, h) {
 
     if (!fileName || fileName.trim() === '') {
       logger.warn(
-        `[Route.processAndMigrateFile] [${requestId}] Invalid fileName provided`
+        `[Route.processAndMigrateFile] [${requestId}] Migration file name is not configured`
       )
-      return Boom.badRequest('fileName parameter is required')
+      return Boom.badRequest('Migration file is not configured')
     }
 
     // Validate entity type
@@ -152,13 +153,12 @@ export async function handleProcessAndMigrateFile(request, h) {
     })
 
     logger.info(
-      `[Route.processAndMigrateFile] [${requestId}] ✓ Processing and migration succeeded - File: ${fileName}`
+      `[Route.processAndMigrateFile] [${requestId}] ✓ Processing and migration succeeded`
     )
 
     return h
       .response({
         success: true,
-        fileName,
         entityType,
         processResult: result.processResult,
         migrationResult: result.migrationResult,
@@ -168,27 +168,27 @@ export async function handleProcessAndMigrateFile(request, h) {
   } catch (error) {
     if (error instanceof S3BackendError) {
       logger.error(
-        `[Route.processAndMigrateFile] [${requestId}] ✗ S3 Backend Error - File: ${fileName}, Message: ${error.message}`
+        `[Route.processAndMigrateFile] [${requestId}] ✗ S3 Backend Error - Message: ${error.message}`
       )
       return Boom.badGateway('S3 service is currently unavailable')
     }
 
     if (error instanceof MigrationError) {
       logger.error(
-        `[Route.processAndMigrateFile] [${requestId}] ✗ Migration Error - File: ${fileName}, Message: ${error.message}`
+        `[Route.processAndMigrateFile] [${requestId}] ✗ Migration Error - Message: ${error.message}`
       )
       return Boom.badGateway('Migration service is currently unavailable')
     }
 
     if (error instanceof DataProcessorError) {
       logger.error(
-        `[Route.processAndMigrateFile] [${requestId}] ✗ Data Processor Error - File: ${fileName}, Message: ${error.message}`
+        `[Route.processAndMigrateFile] [${requestId}] ✗ Data Processor Error - Message: ${error.message}`
       )
       return Boom.badGateway('Data processor service is currently unavailable')
     }
 
     logger.error(
-      `[Route.processAndMigrateFile] [${requestId}] ✗ Unexpected error - File: ${fileName}, Error: ${error.message}`,
+      `[Route.processAndMigrateFile] [${requestId}] ✗ Unexpected error - Error: ${error.message}`,
       error
     )
     throw error

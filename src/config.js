@@ -179,6 +179,13 @@ const config = convict({
     sensitive: true,
     env: 'CDP_X_API_KEY'
   },
+  migrationFileName: {
+    doc: 'Name of the Excel file in S3 that is migrated from',
+    format: '*',
+    default: '',
+    sensitive: true,
+    env: 'MIGRATION_FILE_NAME'
+  },
   aws: {
     region: {
       doc: 'AWS region',
