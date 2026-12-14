@@ -170,6 +170,45 @@ describe('Data Processor Service', () => {
     })
   })
 
+  describe('failure paths', () => {
+    it('wraps processFile failures in DataProcessorError', async () => {
+      vi.spyOn(Date.prototype, 'toISOString').mockImplementationOnce(() => {
+        throw new Error('clock broke')
+      })
+
+      await expect(processFile(Buffer.from('x'))).rejects.toThrow(
+        DataProcessorError
+      )
+    })
+    it('wraps unexpected migration failures in DataProcessorError', async () => {
+      vi.spyOn(migrationService, 'migrateFileToDatabase').mockRejectedValueOnce(
+        new Error('disk full')
+      )
+
+      await expect(migrateFile(Buffer.from('x'), 'test.xlsx')).rejects.toThrow(
+        DataProcessorError
+      )
+    })
+
+    it('rethrows when migration fails inside processAndMigrateFile', async () => {
+      vi.spyOn(migrationService, 'migrateFileToDatabase').mockRejectedValueOnce(
+        new Error('disk full')
+      )
+
+      await expect(
+        processAndMigrateFile(Buffer.from('x'), 'test.xlsx', {
+          enableMigration: true
+        })
+      ).rejects.toThrow(DataProcessorError)
+    })
+
+    it('defaults options when none are given', async () => {
+      const result = await processAndMigrateFile(Buffer.from('x'), 'test.xlsx')
+
+      expect(result.migrationEnabled).toBe(false)
+    })
+  })
+
   describe('Error Handling', () => {
     it('should have DataProcessorError with proper structure', () => {
       const error = new DataProcessorError('Test error', {

@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { handleProcessFile } from '../../src/routes/data-processor.js'
 import * as dataProcessorService from '../../src/services/data-processor-service.js'
+import { S3BackendError } from '../../src/services/s3-service.js'
 
 describe('Data Processor Route', () => {
   let mockRequest
@@ -136,6 +137,34 @@ describe('Data Processor Route', () => {
 
       expect(result).toBeDefined()
       expect(result.output.statusCode).toBe(502)
+    })
+
+    it('should return 400 for a whitespace-only fileName', async () => {
+      mockRequest.query.fileName = '   '
+
+      const result = await handleProcessFile(mockRequest, mockH)
+
+      expect(result.output.statusCode).toBe(400)
+    })
+
+    it('should map S3BackendError to 502', async () => {
+      vi.spyOn(dataProcessorService, 'fetchFileFromS3').mockRejectedValueOnce(
+        new S3BackendError('s3 down')
+      )
+
+      const result = await handleProcessFile(mockRequest, mockH)
+
+      expect(result.output.statusCode).toBe(502)
+    })
+
+    it('should rethrow unexpected errors', async () => {
+      vi.spyOn(dataProcessorService, 'fetchFileFromS3').mockRejectedValueOnce(
+        new Error('boom')
+      )
+
+      await expect(handleProcessFile(mockRequest, mockH)).rejects.toThrow(
+        'boom'
+      )
     })
 
     it('should include request ID when not provided in headers', async () => {
