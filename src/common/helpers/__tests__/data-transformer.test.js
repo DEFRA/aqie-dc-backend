@@ -3,6 +3,7 @@ import {
   generateSecureId,
   generateNextId,
   getFullAddress,
+  preserveExistingId,
   toDotted
 } from '#src/common/helpers/data-transformer.js'
 
@@ -209,5 +210,23 @@ describe('toDotted', () => {
 
   test('returns an empty object for an empty input', () => {
     expect(toDotted({})).toEqual({})
+  })
+})
+
+describe('preserveExistingId', () => {
+  test('trims and stringifies an existing id', () => {
+    expect(preserveExistingId('  F001 ')).toBe('F001')
+    expect(preserveExistingId(42)).toBe('42')
+  })
+
+  test('returns null for missing ids', () => {
+    expect(preserveExistingId(undefined)).toBeNull()
+    expect(preserveExistingId('')).toBeNull()
+  })
+})
+
+describe('generateNextId with unparseable sequence', () => {
+  test('restarts the sequence at 0001', () => {
+    expect(generateNextId('1234-abcd')).toMatch(/^\d{4}-0001$/)
   })
 })
