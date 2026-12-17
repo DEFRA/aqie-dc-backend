@@ -21,12 +21,13 @@ const logger = createLogger()
  * Retrieve and process a file from S3
  */
 export async function handleProcessFile(request, h) {
-  const fileName = request.query.fileName || 'example.csv'
+  // The source file name is a secret supplied via MIGRATION_FILE_NAME
+  const fileName = config.get('migrationFileName')
   const bucketName = config.get('cdpUploader.s3Bucket')
   const requestId = request.headers['x-cdp-request-id'] || 'unknown'
 
   logger.info(
-    `[Route.processFile] ✓ Request received - ID: ${requestId}, File: ${fileName}, Bucket: ${bucketName}`
+    `[Route.processFile] ✓ Request received - ID: ${requestId}, Bucket: ${bucketName}`
   )
 
   try {
@@ -36,9 +37,9 @@ export async function handleProcessFile(request, h) {
 
     if (!fileName || fileName.trim() === '') {
       logger.warn(
-        `[Route.processFile] [${requestId}] Invalid fileName provided`
+        `[Route.processFile] [${requestId}] Migration file name is not configured`
       )
-      return Boom.badRequest('fileName parameter is required')
+      return Boom.badRequest('Migration file is not configured')
     }
 
     logger.debug(
@@ -59,13 +60,12 @@ export async function handleProcessFile(request, h) {
     const result = await processFile(fileBuffer)
 
     logger.info(
-      `[Route.processFile] [${requestId}] ✓ Processing succeeded - File: ${fileName}, Result: ${JSON.stringify(result)}`
+      `[Route.processFile] [${requestId}] ✓ Processing succeeded - Result: ${JSON.stringify(result)}`
     )
 
     return h
       .response({
         success: true,
-        fileName,
         result,
         requestId
       })
@@ -73,20 +73,20 @@ export async function handleProcessFile(request, h) {
   } catch (error) {
     if (error instanceof S3BackendError) {
       logger.error(
-        `[Route.processFile] [${requestId}] ✗ S3 Backend Error - File: ${fileName}, Message: ${error.message}`
+        `[Route.processFile] [${requestId}] ✗ S3 Backend Error - Message: ${error.message}`
       )
       return Boom.badGateway('S3 service is currently unavailable')
     }
 
     if (error instanceof DataProcessorError) {
       logger.error(
-        `[Route.processFile] [${requestId}] ✗ Data Processor Error - File: ${fileName}, Message: ${error.message}`
+        `[Route.processFile] [${requestId}] ✗ Data Processor Error - Message: ${error.message}`
       )
       return Boom.badGateway('Data processor service is currently unavailable')
     }
 
     logger.error(
-      `[Route.processFile] [${requestId}] ✗ Unexpected error - File: ${fileName}, Error: ${error.message}`,
+      `[Route.processFile] [${requestId}] ✗ Unexpected error - Error: ${error.message}`,
       error
     )
     throw error
