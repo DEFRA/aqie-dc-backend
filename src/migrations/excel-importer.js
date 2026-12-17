@@ -14,6 +14,12 @@ import {
   reportValidationError,
   resetMigrationIssues
 } from './migration-feedback.js'
+import {
+  QUARANTINE_REASONS,
+  finishRun,
+  quarantineRow,
+  startRun
+} from './migration-quarantine.js'
 
 const HEADER_ROW = 1
 
@@ -79,7 +85,14 @@ async function readSheetRows(filePath, sheetName) {
   return rows
 }
 
-async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
+async function importEntity(
+  db,
+  filePath,
+  entityConfig,
+  sheetName,
+  verbose,
+  run
+) {
   const { collectionName, transform, uniqueKey } = entityConfig
   const actualSheetName = sheetName || entityConfig.defaultSheetName
   const results = {
@@ -87,6 +100,7 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
     inserted: 0,
     updated: 0,
     skipped: 0,
+    rowsRead: 0,
     actionsCreated: 0,
     errors: []
   }
@@ -95,6 +109,7 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
   if (entityConfig.compareRows) {
     rows.sort((a, b) => entityConfig.compareRows(a.row, b.row))
   }
+  results.rowsRead = rows.length
   if (verbose) {
     reportSheetRows(collectionName, rows.length, actualSheetName)
   }
@@ -113,8 +128,9 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
   }
 
   for (const { row, rowNumber } of rows) {
+    let document = null
     try {
-      const document = transform(row)
+      document = transform(row)
 
       if (document === null) {
         reportSkippedTestRecord(rowNumber)
@@ -129,7 +145,17 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
       }
 
       if (!document[uniqueKey]) {
-        results.errors.push({ row: rowNumber, error: `Missing ${uniqueKey}` })
+        const error = new Error(`Missing ${uniqueKey}`)
+        results.errors.push({ row: rowNumber, error: error.message })
+        await quarantineRow(db, run, {
+          entity: collectionName,
+          sheetName: actualSheetName,
+          rowNumber,
+          reason: QUARANTINE_REASONS.MISSING_KEY,
+          error,
+          row,
+          transformed: document
+        })
         results.skipped++
         continue
       }
@@ -166,6 +192,17 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
         reportValidationError(collectionName, rowNumber, error.errInfo.details)
       }
       results.errors.push({ row: rowNumber, error: error.message })
+      await quarantineRow(db, run, {
+        entity: collectionName,
+        sheetName: actualSheetName,
+        rowNumber,
+        reason: error.errInfo?.details
+          ? QUARANTINE_REASONS.VALIDATION_FAILED
+          : QUARANTINE_REASONS.DB_ERROR,
+        error,
+        row,
+        transformed: document
+      })
       results.skipped++
     }
   }
@@ -174,15 +211,18 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
 }
 
 /**
+ * Rows that cannot be loaded are written to MigrationQuarantine and a run
+ * summary to MigrationRuns (see migration-quarantine.js).
  * @param {Object} db - MongoDB database instance
  * @param {string} filePath - Path to the .xlsx file
  * @param {Array<{type: string, sheetName?: string}>} entities
- * @param {{verbose?: boolean}} options
+ * @param {{verbose?: boolean, mode?: string, sourceFile?: string}} options
  */
 export async function importFromExcel(db, filePath, entities, options = {}) {
-  const { verbose = false } = options
+  const { verbose = false, mode = 'run', sourceFile = filePath } = options
   const allResults = []
   resetMigrationIssues()
+  const run = await startRun(db, { sourceFile, mode })
   for (const { type, sheetName } of entities) {
     const entityConfig = ENTITY_CONFIG[type]
 
@@ -199,7 +239,7 @@ export async function importFromExcel(db, filePath, entities, options = {}) {
 
     try {
       allResults.push(
-        await importEntity(db, filePath, entityConfig, sheetName, verbose)
+        await importEntity(db, filePath, entityConfig, sheetName, verbose, run)
       )
     } catch (error) {
       allResults.push({
@@ -213,6 +253,7 @@ export async function importFromExcel(db, filePath, entities, options = {}) {
   }
 
   printMigrationIssueSummary()
+  await finishRun(db, run, allResults)
 
   // TEMPORARY (dry-run feedback): remove with migration-feedback.js
   if (entities.some(({ type }) => type === 'appliances')) {
