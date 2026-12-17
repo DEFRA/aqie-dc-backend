@@ -192,12 +192,18 @@ async function importEntity(
       } else {
         await collection.insertOne(document)
         results.inserted++
+      }
 
-        const actions = entityConfig.buildActions?.(row, document) ?? []
-        if (actions.length > 0) {
-          await db.collection('Actions').insertMany(actions)
-          results.actionsCreated += actions.length
-        }
+      // On a rerun the item's previously imported actions are replaced so edits to the sheet are reflected
+      const actions = entityConfig.buildActions?.(row, document) ?? []
+      if (existing && entityConfig.buildActions) {
+        await db
+          .collection('Actions')
+          .deleteMany({ itemId: document[uniqueKey] })
+      }
+      if (actions.length > 0) {
+        await db.collection('Actions').insertMany(actions)
+        results.actionsCreated += actions.length
       }
 
       if (newId) {
