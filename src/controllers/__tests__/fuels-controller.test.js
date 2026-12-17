@@ -512,10 +512,10 @@ describe('fuels-controller', () => {
           canTogglePublicVisibility: true,
           isVisibleToPublic: true,
           isLegacyRecord: false,
+          legacy: { applicationId: null, comments: [] },
           technicalReview: { status: 'accepted' },
           hasTestResults: false,
-          testResults: null,
-          legacy: { applicationId: null, comments: [] }
+          testResults: null
         }
       })
       expect(mockLogger.warn).not.toHaveBeenCalled()

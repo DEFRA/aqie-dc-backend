@@ -285,6 +285,7 @@ async function getAdminFuelById(db, id, logger) {
           applicationId: 1,
           supplierType: 1,
           isLegacyRecord: 1,
+          legacy: 1,
           isVisibleToPublic: 1,
           englandCertification: 1,
           scotlandCertification: 1,
@@ -292,8 +293,7 @@ async function getAdminFuelById(db, id, logger) {
           nIrelandCertification: 1,
           fuelStatus: 1,
           technicalReview: 1,
-          testResults: 1,
-          legacy: 1
+          testResults: 1
         }
       }
     )
