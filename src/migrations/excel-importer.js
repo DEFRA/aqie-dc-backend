@@ -6,6 +6,7 @@
 import ExcelJS from 'exceljs'
 import { ENTITY_CONFIG } from '../common/helpers/entity-config.js'
 import {
+  assertUniqueColumn,
   printMappingReport,
   printMigrationIssueSummary,
   reportImportedRow,
@@ -110,6 +111,11 @@ async function importEntity(
     rows.sort((a, b) => entityConfig.compareRows(a.row, b.row))
   }
   results.rowsRead = rows.length
+
+  const { rerunKeyField, rerunKeyColumn } = entityConfig
+  if (rerunKeyField) {
+    assertUniqueColumn(rows, rerunKeyColumn)
+  }
   if (verbose) {
     reportSheetRows(collectionName, rows.length, actualSheetName)
   }
@@ -138,9 +144,22 @@ async function importEntity(
         continue
       }
 
+      // A record already imported with this rerun key keeps its id so the rerun updates it
+      const rerunKeyValue = rerunKeyField
+        ? String(row[rerunKeyColumn] ?? '').trim()
+        : ''
+      const previous = rerunKeyValue
+        ? await collection.findOne(
+            { [rerunKeyField]: rerunKeyValue },
+            { projection: { [uniqueKey]: 1 } }
+          )
+        : null
+
       // Appliances use lastId to continue the sequence; fuels derive the id from the row
-      const newId = generateId ? generateId({ lastId, row }) : null
-      if (newId) {
+      const newId = generateId && !previous ? generateId({ lastId, row }) : null
+      if (previous) {
+        document[uniqueKey] = previous[uniqueKey]
+      } else if (newId) {
         document[uniqueKey] = newId
       }
 
