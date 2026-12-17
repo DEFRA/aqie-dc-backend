@@ -534,7 +534,8 @@ function actionEntry(
     description: actionWording[action](country?.label),
     ...(country && { country: country.slug }),
     completedBy,
-    completedAt
+    completedAt,
+    isLegacyRecord: true
   }
 }
 

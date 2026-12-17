@@ -194,12 +194,12 @@ async function importEntity(
         results.inserted++
       }
 
-      // On a rerun the item's previously imported actions are replaced so edits to the sheet are reflected
+      // On a rerun the item's migrated actions are replaced so sheet edits are reflected
       const actions = entityConfig.buildActions?.(row, document) ?? []
       if (existing && entityConfig.buildActions) {
         await db
           .collection('Actions')
-          .deleteMany({ itemId: document[uniqueKey] })
+          .deleteMany({ itemId: document[uniqueKey], isLegacyRecord: true })
       }
       if (actions.length > 0) {
         await db.collection('Actions').insertMany(actions)
