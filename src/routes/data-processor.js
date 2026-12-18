@@ -14,6 +14,7 @@ import {
 } from '#src/services/data-processor-service.js'
 import { MigrationError } from '#src/services/migration-service.js'
 import { S3BackendError } from '#src/services/s3-service.js'
+import { requireApiKey } from '#src/common/helpers/require-api-key.js'
 
 const logger = createLogger()
 
@@ -21,7 +22,6 @@ const logger = createLogger()
  * Retrieve and process a file from S3
  */
 export async function handleProcessFile(request, h) {
-  // The source file name is a secret supplied via MIGRATION_FILE_NAME
   const fileName = config.get('migration.fileName')
   const bucketName = config.get('aws.s3.bucket')
   const requestId = request.headers['x-cdp-request-id'] || 'unknown'
@@ -203,7 +203,7 @@ export const dataProcessorRoutes = [
     options: {
       tags: ['api', 'data-processor'],
       description: 'Retrieve a file from S3 and process it',
-      auth: false
+      pre: [{ method: requireApiKey }]
     },
     handler: handleProcessFile
   },
@@ -214,7 +214,7 @@ export const dataProcessorRoutes = [
       tags: ['api', 'data-processor', 'migration'],
       description:
         'Retrieve a file from S3, process it, and migrate records to database',
-      auth: false
+      pre: [{ method: requireApiKey }]
     },
     handler: handleProcessAndMigrateFile
   }

@@ -5,15 +5,28 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { config } from '../../src/config.js'
-import { handleProcessFile } from '../../src/routes/data-processor.js'
+import {
+  dataProcessorRoutes,
+  handleProcessFile
+} from '../../src/routes/data-processor.js'
 import * as dataProcessorService from '../../src/services/data-processor-service.js'
 import { S3BackendError } from '../../src/services/s3-service.js'
+import { requireApiKey } from '../../src/common/helpers/require-api-key.js'
 
 const realGet = config.get.bind(config)
 
 describe('Data Processor Route', () => {
   let mockRequest
   let mockH
+
+  it('requires an API key on both data processor routes', () => {
+    expect(dataProcessorRoutes).toHaveLength(2)
+
+    for (const route of dataProcessorRoutes) {
+      expect(route.options.pre).toEqual([{ method: requireApiKey }])
+      expect(route.options.auth).not.toBe(false)
+    }
+  })
 
   beforeEach(() => {
     mockRequest = {
