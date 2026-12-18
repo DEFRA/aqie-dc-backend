@@ -191,7 +191,7 @@ const config = convict({
       doc: 'Default entity type to migrate (appliances, fuels, both)',
       format: ['appliances', 'fuels', 'both'],
       default: 'both',
-      env: 'AWS_S3_MIGRATION_TYPE'
+      env: 'MIGRATION_ENTITY_TYPE'
     }
   },
   aws: {

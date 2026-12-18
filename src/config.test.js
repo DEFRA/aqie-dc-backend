@@ -102,6 +102,12 @@ describe('#config', () => {
       expect(config.get('aws.region')).toBe('us-east-1')
     })
 
+    test('Should override migration entity type from env var', async () => {
+      process.env.MIGRATION_ENTITY_TYPE = 'appliances'
+      const { config } = await import('./config.js')
+      expect(config.get('migration.defaultType')).toBe('appliances')
+    })
+
     test('Should override LOG_LEVEL from env var', async () => {
       process.env.LOG_LEVEL = 'debug'
       const { config } = await import('./config.js')
