@@ -19,23 +19,6 @@ describe('Data Processor Route', () => {
   let mockRequest
   let mockH
 
-  it('requires an API key on both data processor routes', () => {
-    expect(dataProcessorRoutes).toHaveLength(2)
-
-    for (const route of dataProcessorRoutes) {
-      expect(route.options.pre).toEqual([{ method: requireApiKey }])
-      expect(route.options.auth).not.toBe(false)
-    }
-  })
-
-  it('uses POST for the route that writes to the database', () => {
-    const route = dataProcessorRoutes.find(
-      ({ path }) => path === '/process-and-migrate'
-    )
-
-    expect(route.method).toBe('POST')
-  })
-
   beforeEach(() => {
     mockRequest = {
       query: {},
@@ -53,6 +36,23 @@ describe('Data Processor Route', () => {
     vi.spyOn(config, 'get').mockImplementation((key) =>
       key === 'migration.fileName' ? 'test.csv' : realGet(key)
     )
+  })
+
+  it('requires an API key on both data processor routes', () => {
+    expect(dataProcessorRoutes).toHaveLength(2)
+
+    for (const route of dataProcessorRoutes) {
+      expect(route.options.pre).toEqual([{ method: requireApiKey }])
+      expect(route.options.auth).not.toBe(false)
+    }
+  })
+
+  it('uses POST for the route that writes to the database', () => {
+    const route = dataProcessorRoutes.find(
+      ({ path }) => path === '/process-and-migrate'
+    )
+
+    expect(route.method).toBe('POST')
   })
 
   describe('handleProcessFile', () => {

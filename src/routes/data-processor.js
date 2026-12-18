@@ -5,6 +5,7 @@
 
 import Boom from '@hapi/boom'
 import { config } from '#src/config.js'
+import { statusCodes } from '#src/common/constants/status-codes.js'
 import { createLogger } from '#src/common/helpers/logging/logger.js'
 import {
   fetchFileFromS3,
@@ -17,6 +18,50 @@ import { S3BackendError } from '#src/services/s3-service.js'
 import { requireApiKey } from '#src/common/helpers/require-api-key.js'
 
 const logger = createLogger()
+const MIGRATION_ENTITY_TYPES = ['appliances', 'fuels', 'both']
+
+function validateMigrationRequest(fileName, entityType) {
+  if (!fileName || fileName.trim() === '') {
+    return Boom.badRequest('Migration file is not configured')
+  }
+
+  if (!MIGRATION_ENTITY_TYPES.includes(entityType)) {
+    return Boom.badRequest(
+      `entityType must be one of: ${MIGRATION_ENTITY_TYPES.join(', ')}`
+    )
+  }
+
+  return null
+}
+
+function handleProcessAndMigrateError(error, requestId) {
+  if (error instanceof S3BackendError) {
+    logger.error(
+      `[Route.processAndMigrateFile] [${requestId}] ✗ S3 Backend Error - Message: ${error.message}`
+    )
+    return Boom.badGateway('S3 service is currently unavailable')
+  }
+
+  if (error instanceof MigrationError) {
+    logger.error(
+      `[Route.processAndMigrateFile] [${requestId}] ✗ Migration Error - Message: ${error.message}`
+    )
+    return Boom.badGateway('Migration service is currently unavailable')
+  }
+
+  if (error instanceof DataProcessorError) {
+    logger.error(
+      `[Route.processAndMigrateFile] [${requestId}] ✗ Data Processor Error - Message: ${error.message}`
+    )
+    return Boom.badGateway('Data processor service is currently unavailable')
+  }
+
+  logger.error(
+    `[Route.processAndMigrateFile] [${requestId}] ✗ Unexpected error - Error: ${error.message}`,
+    error
+  )
+  throw error
+}
 
 /**
  * Retrieve and process a file from S3
@@ -56,7 +101,6 @@ export async function handleProcessFile(request, h) {
       `[Route.processFile] [${requestId}] File buffer received (${fileBuffer.length} bytes), starting processing...`
     )
 
-    // Process file (TODO: implement actual processing)
     const result = await processFile(fileBuffer)
 
     logger.info(
@@ -69,7 +113,7 @@ export async function handleProcessFile(request, h) {
         result,
         requestId
       })
-      .code(200)
+      .code(statusCodes.ok)
   } catch (error) {
     if (error instanceof S3BackendError) {
       logger.error(
@@ -114,22 +158,12 @@ export async function handleProcessAndMigrateFile(request, h) {
       `[Route.processAndMigrateFile] [${requestId}] Validating request parameters...`
     )
 
-    if (!fileName || fileName.trim() === '') {
+    const validationError = validateMigrationRequest(fileName, entityType)
+    if (validationError) {
       logger.warn(
-        `[Route.processAndMigrateFile] [${requestId}] Migration file name is not configured`
+        `[Route.processAndMigrateFile] [${requestId}] ${validationError.output.payload.message}`
       )
-      return Boom.badRequest('Migration file is not configured')
-    }
-
-    // Validate entity type
-    const validTypes = ['appliances', 'fuels', 'both']
-    if (!validTypes.includes(entityType)) {
-      logger.warn(
-        `[Route.processAndMigrateFile] [${requestId}] Invalid entityType: ${entityType}`
-      )
-      return Boom.badRequest(
-        `entityType must be one of: ${validTypes.join(', ')}`
-      )
+      return validationError
     }
 
     logger.debug(
@@ -165,34 +199,9 @@ export async function handleProcessAndMigrateFile(request, h) {
         migrationResult: result.migrationResult,
         requestId
       })
-      .code(200)
+      .code(statusCodes.ok)
   } catch (error) {
-    if (error instanceof S3BackendError) {
-      logger.error(
-        `[Route.processAndMigrateFile] [${requestId}] ✗ S3 Backend Error - Message: ${error.message}`
-      )
-      return Boom.badGateway('S3 service is currently unavailable')
-    }
-
-    if (error instanceof MigrationError) {
-      logger.error(
-        `[Route.processAndMigrateFile] [${requestId}] ✗ Migration Error - Message: ${error.message}`
-      )
-      return Boom.badGateway('Migration service is currently unavailable')
-    }
-
-    if (error instanceof DataProcessorError) {
-      logger.error(
-        `[Route.processAndMigrateFile] [${requestId}] ✗ Data Processor Error - Message: ${error.message}`
-      )
-      return Boom.badGateway('Data processor service is currently unavailable')
-    }
-
-    logger.error(
-      `[Route.processAndMigrateFile] [${requestId}] ✗ Unexpected error - Error: ${error.message}`,
-      error
-    )
-    throw error
+    return handleProcessAndMigrateError(error, requestId)
   }
 }
 

@@ -86,17 +86,8 @@ async function readSheetRows(filePath, sheetName) {
   return rows
 }
 
-async function importEntity(
-  db,
-  filePath,
-  entityConfig,
-  sheetName,
-  verbose,
-  run
-) {
-  const { collectionName, transform, uniqueKey } = entityConfig
-  const actualSheetName = sheetName || entityConfig.defaultSheetName
-  const results = {
+function createImportResults(collectionName) {
+  return {
     entity: collectionName,
     inserted: 0,
     updated: 0,
@@ -105,6 +96,207 @@ async function importEntity(
     actionsCreated: 0,
     errors: []
   }
+}
+
+async function getLastId(collection, entityConfig) {
+  const { generateId, idPattern, uniqueKey } = entityConfig
+  if (!generateId) {
+    return null
+  }
+
+  const last = await collection.findOne(
+    { [uniqueKey]: { $regex: idPattern } },
+    { sort: { _id: -1 }, projection: { [uniqueKey]: 1 } }
+  )
+  return last?.[uniqueKey] ?? null
+}
+
+async function findPreviousRecord(collection, entityConfig, row) {
+  const { rerunKeyField, rerunKeyColumn, uniqueKey } = entityConfig
+  if (!rerunKeyField) {
+    return null
+  }
+
+  const rerunKeyValue = String(row[rerunKeyColumn] ?? '').trim()
+  if (!rerunKeyValue) {
+    return null
+  }
+
+  return collection.findOne(
+    { [rerunKeyField]: rerunKeyValue },
+    { projection: { [uniqueKey]: 1 } }
+  )
+}
+
+async function quarantineMissingKey({
+  db,
+  run,
+  collectionName,
+  actualSheetName,
+  rowNumber,
+  row,
+  document,
+  uniqueKey,
+  results
+}) {
+  const error = new Error(`Missing ${uniqueKey}`)
+  results.errors.push({ row: rowNumber, error: error.message })
+  await quarantineRow(db, run, {
+    entity: collectionName,
+    sheetName: actualSheetName,
+    rowNumber,
+    reason: QUARANTINE_REASONS.MISSING_KEY,
+    error,
+    row,
+    transformed: document
+  })
+  results.skipped++
+}
+
+async function upsertDocument(
+  db,
+  collection,
+  entityConfig,
+  row,
+  document,
+  results
+) {
+  const { uniqueKey } = entityConfig
+  const filter = { [uniqueKey]: document[uniqueKey] }
+  const existing = await collection.findOne(filter)
+
+  if (existing) {
+    const { createdAt, ...updateDoc } = document
+    await collection.updateOne(filter, {
+      $set: updateDoc,
+      $setOnInsert: { createdAt: existing.createdAt }
+    })
+    results.updated++
+  } else {
+    await collection.insertOne(document)
+    results.inserted++
+  }
+
+  const actions = entityConfig.buildActions?.(row, document) ?? []
+  if (existing && entityConfig.buildActions) {
+    await db
+      .collection('Actions')
+      .deleteMany({ itemId: document[uniqueKey], isLegacyRecord: true })
+  }
+  if (actions.length > 0) {
+    await db.collection('Actions').insertMany(actions)
+    results.actionsCreated += actions.length
+  }
+}
+
+async function handleRowError({
+  db,
+  run,
+  collectionName,
+  actualSheetName,
+  rowNumber,
+  row,
+  document,
+  error,
+  results
+}) {
+  if (error.errInfo?.details) {
+    reportValidationError(collectionName, rowNumber, error.errInfo.details)
+  }
+  results.errors.push({ row: rowNumber, error: error.message })
+  await quarantineRow(db, run, {
+    entity: collectionName,
+    sheetName: actualSheetName,
+    rowNumber,
+    reason: error.errInfo?.details
+      ? QUARANTINE_REASONS.VALIDATION_FAILED
+      : QUARANTINE_REASONS.DB_ERROR,
+    error,
+    row,
+    transformed: document
+  })
+  results.skipped++
+}
+
+async function processImportRow({
+  db,
+  collection,
+  entityConfig,
+  actualSheetName,
+  verbose,
+  run,
+  row,
+  rowNumber,
+  lastId,
+  results
+}) {
+  const { collectionName, transform, uniqueKey, generateId } = entityConfig
+  let document = null
+
+  try {
+    document = transform(row)
+    if (document === null) {
+      reportSkippedTestRecord(rowNumber)
+      results.skipped++
+      return null
+    }
+
+    const previous = await findPreviousRecord(collection, entityConfig, row)
+    const newId = generateId && !previous ? generateId({ lastId, row }) : null
+    if (previous) {
+      document[uniqueKey] = previous[uniqueKey]
+    }
+    if (!previous && newId) {
+      document[uniqueKey] = newId
+    }
+
+    if (!document[uniqueKey]) {
+      await quarantineMissingKey({
+        db,
+        run,
+        collectionName,
+        actualSheetName,
+        rowNumber,
+        row,
+        document,
+        uniqueKey,
+        results
+      })
+      return null
+    }
+
+    await upsertDocument(db, collection, entityConfig, row, document, results)
+    if (verbose) {
+      reportImportedRow(rowNumber, document[uniqueKey])
+    }
+    return newId
+  } catch (error) {
+    await handleRowError({
+      db,
+      run,
+      collectionName,
+      actualSheetName,
+      rowNumber,
+      row,
+      document,
+      error,
+      results
+    })
+    return null
+  }
+}
+
+async function importEntity(
+  db,
+  filePath,
+  entityConfig,
+  sheetName,
+  verbose,
+  run
+) {
+  const { collectionName } = entityConfig
+  const actualSheetName = sheetName || entityConfig.defaultSheetName
+  const results = createImportResults(collectionName)
 
   const rows = await readSheetRows(filePath, actualSheetName)
   if (entityConfig.compareRows) {
@@ -121,114 +313,23 @@ async function importEntity(
   }
 
   const collection = db.collection(collectionName)
-
-  // Same scheme as the create flow: next id continues from the last stored one
-  const { generateId, idPattern } = entityConfig
-  let lastId = null
-  if (generateId) {
-    const last = await collection.findOne(
-      { [uniqueKey]: { $regex: idPattern } },
-      { sort: { _id: -1 }, projection: { [uniqueKey]: 1 } }
-    )
-    lastId = last?.[uniqueKey] ?? null
-  }
+  let lastId = await getLastId(collection, entityConfig)
 
   for (const { row, rowNumber } of rows) {
-    let document = null
-    try {
-      document = transform(row)
-
-      if (document === null) {
-        reportSkippedTestRecord(rowNumber)
-        results.skipped++
-        continue
-      }
-
-      // A record already imported with this rerun key keeps its id so the rerun updates it
-      const rerunKeyValue = rerunKeyField
-        ? String(row[rerunKeyColumn] ?? '').trim()
-        : ''
-      const previous = rerunKeyValue
-        ? await collection.findOne(
-            { [rerunKeyField]: rerunKeyValue },
-            { projection: { [uniqueKey]: 1 } }
-          )
-        : null
-
-      // Appliances use lastId to continue the sequence; fuels derive the id from the row
-      const newId = generateId && !previous ? generateId({ lastId, row }) : null
-      if (previous) {
-        document[uniqueKey] = previous[uniqueKey]
-      } else if (newId) {
-        document[uniqueKey] = newId
-      }
-
-      if (!document[uniqueKey]) {
-        const error = new Error(`Missing ${uniqueKey}`)
-        results.errors.push({ row: rowNumber, error: error.message })
-        await quarantineRow(db, run, {
-          entity: collectionName,
-          sheetName: actualSheetName,
-          rowNumber,
-          reason: QUARANTINE_REASONS.MISSING_KEY,
-          error,
-          row,
-          transformed: document
-        })
-        results.skipped++
-        continue
-      }
-
-      const filter = { [uniqueKey]: document[uniqueKey] }
-      const existing = await collection.findOne(filter)
-
-      if (existing) {
-        const { createdAt, ...updateDoc } = document
-        await collection.updateOne(filter, {
-          $set: updateDoc,
-          $setOnInsert: { createdAt: existing.createdAt }
-        })
-        results.updated++
-      } else {
-        await collection.insertOne(document)
-        results.inserted++
-      }
-
-      // On a rerun the item's migrated actions are replaced so sheet edits are reflected
-      const actions = entityConfig.buildActions?.(row, document) ?? []
-      if (existing && entityConfig.buildActions) {
-        await db
-          .collection('Actions')
-          .deleteMany({ itemId: document[uniqueKey], isLegacyRecord: true })
-      }
-      if (actions.length > 0) {
-        await db.collection('Actions').insertMany(actions)
-        results.actionsCreated += actions.length
-      }
-
-      if (newId) {
-        lastId = newId
-      }
-      if (verbose) {
-        reportImportedRow(rowNumber, document[uniqueKey])
-      }
-    } catch (error) {
-      if (error.errInfo?.details) {
-        reportValidationError(collectionName, rowNumber, error.errInfo.details)
-      }
-      results.errors.push({ row: rowNumber, error: error.message })
-      await quarantineRow(db, run, {
-        entity: collectionName,
-        sheetName: actualSheetName,
-        rowNumber,
-        reason: error.errInfo?.details
-          ? QUARANTINE_REASONS.VALIDATION_FAILED
-          : QUARANTINE_REASONS.DB_ERROR,
-        error,
-        row,
-        transformed: document
-      })
-      results.skipped++
+    const newId = await processImportRow({
+      db,
+      collection,
+      entityConfig,
+      actualSheetName,
+      verbose,
+      run,
+      row,
+      rowNumber,
+      lastId,
+      results
+    })
+    if (newId) {
+      lastId = newId
     }
   }
 

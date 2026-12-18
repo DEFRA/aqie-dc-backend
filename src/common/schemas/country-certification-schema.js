@@ -1,0 +1,20 @@
+import Joi from 'joi'
+import {
+  COUNTRY_CERTIFICATION_STATUSES,
+  DEFAULT_COUNTRY_CERTIFICATION_STATUS
+} from '../helpers/certification.js'
+
+export const countryCertificationSchema = Joi.object({
+  status: Joi.string()
+    .valid(...COUNTRY_CERTIFICATION_STATUSES)
+    .default(DEFAULT_COUNTRY_CERTIFICATION_STATUS),
+  decidedAt: Joi.date().iso().allow(null).default(null),
+  decidedBy: Joi.object({
+    name: Joi.string().optional(),
+    email: Joi.string().email().optional()
+  })
+    .allow(null)
+    .default(null),
+  firstCertifiedAt: Joi.date().iso().allow(null).default(null),
+  lastCertifiedAt: Joi.date().iso().allow(null).default(null)
+}).default()
