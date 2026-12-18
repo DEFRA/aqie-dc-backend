@@ -210,19 +210,3 @@ function summarizeMigrationResults(results) {
 
   return summary
 }
-
-/**
- * Check if automatic migration is enabled
- * @returns {boolean}
- */
-export function isMigrationEnabled() {
-  return config.get('aws.s3.retrieval.migrationEnabled')
-}
-
-/**
- * Get default entity type for auto-migration
- * @returns {string}
- */
-export function getDefaultMigrationType() {
-  return config.get('aws.s3.retrieval.defaultMigrationType')
-}

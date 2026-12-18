@@ -6,9 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   migrateFileToDatabase,
-  MigrationError,
-  isMigrationEnabled,
-  getDefaultMigrationType
+  MigrationError
 } from '../../src/services/migration-service.js'
 
 const mocks = vi.hoisted(() => ({
@@ -139,19 +137,6 @@ describe('Migration Service', () => {
       })
 
       expect(error.cause).toEqual(originalError)
-    })
-  })
-
-  describe('Configuration Helpers', () => {
-    it('should check if migration is enabled', () => {
-      const enabled = isMigrationEnabled()
-      expect(typeof enabled).toBe('boolean')
-    })
-
-    it('should get default migration type', () => {
-      const type = getDefaultMigrationType()
-      const validTypes = ['appliances', 'fuels', 'both']
-      expect(validTypes).toContain(type)
     })
   })
 })

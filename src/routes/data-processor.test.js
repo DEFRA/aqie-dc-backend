@@ -30,7 +30,7 @@ describe('Data Processor Route', () => {
 
     vi.clearAllMocks()
     vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'migrationFileName' ? 'test.csv' : realGet(key)
+      key === 'migration.fileName' ? 'test.csv' : realGet(key)
     )
   })
 

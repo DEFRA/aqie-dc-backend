@@ -144,12 +144,6 @@ const config = convict({
           : `https://cdp-uploader.${cdpEnvironment}.cdp-int.defra.cloud`,
       env: 'CDP_UPLOADER_URL'
     },
-    s3Bucket: {
-      doc: 'S3 bucket for uploaded files',
-      format: String,
-      default: 'dev-aqie-dc-uploads-c63f2',
-      env: 'CDP_UPLOADER_S3_BUCKET'
-    },
     s3Prefix: {
       doc: 'S3 prefix (folder) for uploaded files',
       format: String,
@@ -179,12 +173,26 @@ const config = convict({
     sensitive: true,
     env: 'CDP_X_API_KEY'
   },
-  migrationFileName: {
-    doc: 'Name of the Excel file in S3 that is migrated from',
-    format: '*',
-    default: '',
-    sensitive: true,
-    env: 'MIGRATION_FILE_NAME'
+  migration: {
+    enabled: {
+      doc: 'Enable migration after the S3 file is processed',
+      format: Boolean,
+      default: false,
+      env: 'ENABLE_MIGRATION'
+    },
+    fileName: {
+      doc: 'Name of the Excel file in S3 that is migrated from',
+      format: '*',
+      default: '',
+      sensitive: true,
+      env: 'MIGRATION_FILE_NAME'
+    },
+    defaultType: {
+      doc: 'Default entity type to migrate (appliances, fuels, both)',
+      format: ['appliances', 'fuels', 'both'],
+      default: 'both',
+      env: 'AWS_S3_MIGRATION_TYPE'
+    }
   },
   aws: {
     region: {
@@ -215,31 +223,11 @@ const config = convict({
       }
     },
     s3: {
-      retrieval: {
-        enabled: {
-          doc: 'Enable S3 file retrieval service',
-          format: Boolean,
-          default: true,
-          env: 'AWS_S3_RETRIEVAL_ENABLED'
-        },
-        defaultBucket: {
-          doc: 'Default S3 bucket for file retrieval',
-          format: String,
-          default: 'dev-aqie-dc-uploads-c63f2',
-          env: 'AWS_S3_RETRIEVAL_BUCKET'
-        },
-        migrationEnabled: {
-          doc: 'Enable automatic migration after S3 file retrieval',
-          format: Boolean,
-          default: false,
-          env: 'AWS_S3_MIGRATION_ENABLED'
-        },
-        defaultMigrationType: {
-          doc: 'Default entity type for auto-migration (appliances, fuels, both)',
-          format: ['appliances', 'fuels', 'both'],
-          default: 'both',
-          env: 'AWS_S3_MIGRATION_TYPE'
-        }
+      bucket: {
+        doc: 'S3 bucket for uploaded and migrated files',
+        format: String,
+        default: '',
+        env: 'CDP_UPLOADER_S3_BUCKET'
       }
     }
   }

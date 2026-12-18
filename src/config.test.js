@@ -93,7 +93,7 @@ describe('#config', () => {
     test('Should override CDP_UPLOADER_S3_BUCKET from env var', async () => {
       process.env.CDP_UPLOADER_S3_BUCKET = 'custom-bucket'
       const { config } = await import('./config.js')
-      expect(config.get('cdpUploader.s3Bucket')).toBe('custom-bucket')
+      expect(config.get('aws.s3.bucket')).toBe('custom-bucket')
     })
 
     test('Should override AWS_REGION from env var', async () => {

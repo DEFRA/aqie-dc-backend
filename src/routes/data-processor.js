@@ -22,8 +22,8 @@ const logger = createLogger()
  */
 export async function handleProcessFile(request, h) {
   // The source file name is a secret supplied via MIGRATION_FILE_NAME
-  const fileName = config.get('migrationFileName')
-  const bucketName = config.get('cdpUploader.s3Bucket')
+  const fileName = config.get('migration.fileName')
+  const bucketName = config.get('aws.s3.bucket')
   const requestId = request.headers['x-cdp-request-id'] || 'unknown'
 
   logger.info(
@@ -98,10 +98,11 @@ export async function handleProcessFile(request, h) {
  */
 export async function handleProcessAndMigrateFile(request, h) {
   // The source file name is a secret supplied via MIGRATION_FILE_NAME; never log or return it
-  const fileName = config.get('migrationFileName')
-  const bucketName = config.get('cdpUploader.s3Bucket')
+  const fileName = config.get('migration.fileName')
+  const bucketName = config.get('aws.s3.bucket')
   const requestId = request.headers['x-cdp-request-id'] || 'unknown'
-  const entityType = request.query.entityType || 'both'
+  const entityType =
+    request.query.entityType || config.get('migration.defaultType')
   const verbose = request.query.verbose === 'true' || false
 
   logger.info(
@@ -147,7 +148,7 @@ export async function handleProcessAndMigrateFile(request, h) {
 
     // Process and migrate file
     const result = await processAndMigrateFile(fileBuffer, fileName, {
-      enableMigration: true,
+      enableMigration: config.get('migration.enabled'),
       entityType,
       verbose
     })

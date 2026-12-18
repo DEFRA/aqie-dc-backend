@@ -16,8 +16,12 @@ describe('handleProcessAndMigrateFile', () => {
       code: vi.fn().mockReturnThis()
     }
     const realGet = config.get.bind(config)
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'migrationFileName' ? 'secret-file.xlsx' : realGet(key)
+    vi.spyOn(config, 'get').mockImplementation(
+      (key) =>
+        ({
+          'migration.fileName': 'secret-file.xlsx',
+          'migration.enabled': true
+        })[key] ?? realGet(key)
     )
     vi.spyOn(dataProcessorService, 'fetchFileFromS3').mockResolvedValue(
       Buffer.from('data')
