@@ -28,6 +28,14 @@ describe('Data Processor Route', () => {
     }
   })
 
+  it('uses POST for the route that writes to the database', () => {
+    const route = dataProcessorRoutes.find(
+      ({ path }) => path === '/process-and-migrate'
+    )
+
+    expect(route.method).toBe('POST')
+  })
+
   beforeEach(() => {
     mockRequest = {
       query: {},

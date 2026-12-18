@@ -208,7 +208,7 @@ export const dataProcessorRoutes = [
     handler: handleProcessFile
   },
   {
-    method: 'GET',
+    method: 'POST',
     path: '/process-and-migrate',
     options: {
       tags: ['api', 'data-processor', 'migration'],
