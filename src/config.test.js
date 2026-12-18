@@ -93,13 +93,19 @@ describe('#config', () => {
     test('Should override CDP_UPLOADER_S3_BUCKET from env var', async () => {
       process.env.CDP_UPLOADER_S3_BUCKET = 'custom-bucket'
       const { config } = await import('./config.js')
-      expect(config.get('cdpUploader.s3Bucket')).toBe('custom-bucket')
+      expect(config.get('aws.s3.bucket')).toBe('custom-bucket')
     })
 
     test('Should override AWS_REGION from env var', async () => {
       process.env.AWS_REGION = 'us-east-1'
       const { config } = await import('./config.js')
       expect(config.get('aws.region')).toBe('us-east-1')
+    })
+
+    test('Should override migration entity type from env var', async () => {
+      process.env.MIGRATION_ENTITY_TYPE = 'appliances'
+      const { config } = await import('./config.js')
+      expect(config.get('migration.defaultType')).toBe('appliances')
     })
 
     test('Should override LOG_LEVEL from env var', async () => {

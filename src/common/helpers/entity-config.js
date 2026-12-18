@@ -534,7 +534,8 @@ function actionEntry(
     description: actionWording[action](country?.label),
     ...(country && { country: country.slug }),
     completedBy,
-    completedAt
+    completedAt,
+    isLegacyRecord: true
   }
 }
 
@@ -718,6 +719,7 @@ function transformToAppliance(row) {
     isLegacyRecord: true,
     legacy: {
       applianceId: row['Appliance ID'],
+      postId: row['Post ID']?.trim() || undefined,
       ...buildLegacyDetails(row)
     },
     modelName,
@@ -845,6 +847,10 @@ export const ENTITY_CONFIG = {
     // The importer assigns id in sheet order, continuing the sequence from the last existing id
     generateId: ({ lastId }) => generateNextId(lastId),
     idPattern: /^\d{4}-\d+$/,
+    // Rerun key: a unique Excel column (stored on the record) used to find an
+    // already-imported record, so a rerun updates it instead of inserting a duplicate
+    rerunKeyField: 'legacy.postId',
+    rerunKeyColumn: 'Post ID',
     compareRows: compareByApplianceId,
     transform: transformToAppliance,
     buildActions: buildApplianceActions

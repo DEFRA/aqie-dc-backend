@@ -37,6 +37,7 @@ import { recordFuelCheck } from '../routes/fuels/record-fuel-check.js'
 import { updateApplianceVisibility } from '../routes/appliances/update-appliance-visibility.js'
 import { updateFuelVisibility } from '../routes/fuels/update-fuel-visibility.js'
 import { getApplianceTypes } from '../routes/appliance-types/get-appliance-types.js'
+import { dataProcessorRoutes } from '../routes/data-processor.js'
 import Inert from '@hapi/inert'
 import H2o2 from '@hapi/h2o2'
 import { config } from '../config.js'
@@ -145,6 +146,9 @@ const router = {
         updateFuelCertificationStatus,
         updateFuelVisibility
       ])
+
+      // Data Processor API routes (S3 file retrieval)
+      server.route(dataProcessorRoutes)
 
       // Admin routes (shared across resources)
       server.route([getActionHistory])
