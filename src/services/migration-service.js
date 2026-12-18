@@ -191,29 +191,38 @@ async function cleanupTemporaryFile(tempFilePath) {
  * @returns {object} - Aggregated summary
  */
 function summarizeMigrationResults(results) {
-  const summary = {
-    totalInserted: 0,
-    totalUpdated: 0,
-    totalSkipped: 0,
-    totalErrors: 0,
-    entityResults: []
+  const entityResults = results.map(summarizeEntityResult)
+
+  return entityResults.reduce(
+    (summary, result) => ({
+      ...summary,
+      totalInserted: summary.totalInserted + result.inserted,
+      totalUpdated: summary.totalUpdated + result.updated,
+      totalSkipped: summary.totalSkipped + result.skipped,
+      totalErrors: summary.totalErrors + result.errors
+    }),
+    {
+      totalInserted: 0,
+      totalUpdated: 0,
+      totalSkipped: 0,
+      totalErrors: 0,
+      entityResults
+    }
+  )
+}
+
+function summarizeEntityResult(result) {
+  const inserted = result.inserted ?? 0
+  const updated = result.updated ?? 0
+  const skipped = result.skipped ?? 0
+  const errorCount = result.errors?.length ?? 0
+
+  return {
+    entity: result.entity,
+    inserted,
+    updated,
+    skipped,
+    errors: errorCount,
+    actionsCreated: result.actionsCreated ?? 0
   }
-
-  for (const result of results) {
-    summary.totalInserted += result.inserted ?? 0
-    summary.totalUpdated += result.updated ?? 0
-    summary.totalSkipped += result.skipped ?? 0
-    summary.totalErrors += result.errors?.length ?? 0
-
-    summary.entityResults.push({
-      entity: result.entity,
-      inserted: result.inserted ?? 0,
-      updated: result.updated ?? 0,
-      skipped: result.skipped ?? 0,
-      errors: result.errors?.length ?? 0,
-      actionsCreated: result.actionsCreated ?? 0
-    })
-  }
-
-  return summary
 }
