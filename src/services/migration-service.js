@@ -9,6 +9,9 @@ import { config } from '#src/config.js'
 import { importFromExcel } from '#src/migrations/excel-importer.js'
 import { ENTITY_TYPES } from '#src/common/helpers/entity-config.js'
 import { createLogger } from '#src/common/helpers/logging/logger.js'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 const logger = createLogger()
 
@@ -41,92 +44,28 @@ export async function migrateFileToDatabase(
     `[MigrationService.migrateFileToDatabase] Starting migration - File: ${fileName}, Type: ${entityType}, Verbose: ${verbose}`
   )
 
-  let mongoClient = null
-  let tempFilePath = null
+  let mongoClient
+  let tempFilePath
 
   try {
-    // Step 1: Validate inputs
-    logger.debug(
-      `[MigrationService.migrateFileToDatabase] Validating migration parameters`
-    )
+    validateMigrationInput(fileBuffer, fileName, entityType)
+    tempFilePath = await writeTemporaryFile(fileBuffer, fileName)
 
-    if (!fileBuffer || fileBuffer.length === 0) {
-      throw new MigrationError('File buffer is empty', { status: 400 })
-    }
-
-    if (!fileName || fileName.trim() === '') {
-      throw new MigrationError('File name is required', { status: 400 })
-    }
-
-    // Validate entity type
-    const validTypes = [...Object.values(ENTITY_TYPES), 'both']
-    if (!validTypes.includes(entityType)) {
-      throw new MigrationError(
-        `Invalid entity type: ${entityType}. Must be one of: ${validTypes.join(', ')}`,
-        { status: 400 }
-      )
-    }
-
-    logger.debug(`[MigrationService.migrateFileToDatabase] ✓ Validation passed`)
-
-    // Step 2: Save file buffer to temporary location
-    logger.debug(
-      `[MigrationService.migrateFileToDatabase] Writing file buffer to temporary location`
-    )
-
-    const fs = await import('fs').then((m) => m.default)
-    const path = await import('path').then((m) => m.default)
-    const os = await import('os').then((m) => m.default)
-
-    tempFilePath = path.join(os.tmpdir(), `migration-${Date.now()}-${fileName}`)
-    await fs.promises.writeFile(tempFilePath, fileBuffer)
-
-    logger.debug(
-      `[MigrationService.migrateFileToDatabase] ✓ File written to: ${tempFilePath}`
-    )
-
-    // Step 3: Connect to MongoDB
-    logger.debug(
-      `[MigrationService.migrateFileToDatabase] Connecting to MongoDB`
-    )
-
-    const mongoUrl = config.get('mongo.mongoUrl')
-    const dbName = config.get('mongo.databaseName')
-
-    mongoClient = await MongoClient.connect(mongoUrl)
-    const db = mongoClient.db(dbName)
-
-    logger.info(
-      `[MigrationService.migrateFileToDatabase] ✓ Connected to MongoDB - Database: ${dbName}`
-    )
-
-    // Step 4: Determine entity types to import
-    logger.debug(
-      `[MigrationService.migrateFileToDatabase] Determining entity types: ${entityType}`
-    )
-
-    const types =
-      entityType === 'both' ? Object.values(ENTITY_TYPES) : [entityType]
-    const entities = types.map((t) => ({ type: t }))
+    const dbContext = await connectToDatabase()
+    mongoClient = dbContext.mongoClient
+    const types = getEntityTypes(entityType)
 
     logger.info(
       `[MigrationService.migrateFileToDatabase] Entities to import: ${types.join(', ')}`
     )
 
-    // Step 5: Run migration
-    logger.info(
-      `[MigrationService.migrateFileToDatabase] Executing migration from file: ${fileName}`
+    const results = await importFromExcel(
+      dbContext.db,
+      tempFilePath,
+      types.map((type) => ({ type })),
+      { verbose }
     )
 
-    const results = await importFromExcel(db, tempFilePath, entities, {
-      verbose
-    })
-
-    logger.info(
-      `[MigrationService.migrateFileToDatabase] ✓ Migration completed`
-    )
-
-    // Step 6: Summarize results
     const summary = summarizeMigrationResults(results)
 
     logger.info(
@@ -142,6 +81,10 @@ export async function migrateFileToDatabase(
       summary
     }
   } catch (error) {
+    if (error instanceof MigrationError) {
+      throw error
+    }
+
     logger.error(
       `[MigrationService.migrateFileToDatabase] ✗ Migration failed - ${error.message}`,
       error
@@ -151,30 +94,94 @@ export async function migrateFileToDatabase(
       cause: error
     })
   } finally {
-    // Step 7: Cleanup
-    if (mongoClient) {
-      logger.debug(
-        `[MigrationService.migrateFileToDatabase] Closing MongoDB connection`
-      )
-      await mongoClient.close()
-      logger.debug(
-        `[MigrationService.migrateFileToDatabase] ✓ MongoDB connection closed`
-      )
-    }
+    await closeDatabaseConnection(mongoClient)
+    await cleanupTemporaryFile(tempFilePath)
+  }
+}
 
-    if (tempFilePath) {
-      try {
-        const fs = await import('fs').then((m) => m.default)
-        await fs.promises.unlink(tempFilePath)
-        logger.debug(
-          `[MigrationService.migrateFileToDatabase] ✓ Temporary file cleaned up`
-        )
-      } catch (error) {
-        logger.warn(
-          `[MigrationService.migrateFileToDatabase] Warning: Failed to cleanup temp file: ${error.message}`
-        )
-      }
-    }
+function validateMigrationInput(fileBuffer, fileName, entityType) {
+  logger.debug(
+    '[MigrationService.migrateFileToDatabase] Validating migration parameters'
+  )
+
+  if (!fileBuffer || fileBuffer.length === 0) {
+    throw new MigrationError('File buffer is empty', { status: 400 })
+  }
+
+  if (!fileName || fileName.trim() === '') {
+    throw new MigrationError('File name is required', { status: 400 })
+  }
+
+  const validTypes = [...Object.values(ENTITY_TYPES), 'both']
+  if (!validTypes.includes(entityType)) {
+    throw new MigrationError(
+      `Invalid entity type: ${entityType}. Must be one of: ${validTypes.join(', ')}`,
+      { status: 400 }
+    )
+  }
+
+  logger.debug('[MigrationService.migrateFileToDatabase] ✓ Validation passed')
+}
+
+async function writeTemporaryFile(fileBuffer, fileName) {
+  const tempFilePath = path.join(
+    os.tmpdir(),
+    `migration-${Date.now()}-${path.basename(fileName)}`
+  )
+
+  await fs.promises.writeFile(tempFilePath, fileBuffer)
+  logger.debug(
+    `[MigrationService.migrateFileToDatabase] ✓ File written to: ${tempFilePath}`
+  )
+
+  return tempFilePath
+}
+
+async function connectToDatabase() {
+  const mongoUrl = config.get('mongo.mongoUrl')
+  const dbName = config.get('mongo.databaseName')
+  const mongoClient = await MongoClient.connect(mongoUrl)
+  const db = mongoClient.db(dbName)
+
+  logger.info(
+    `[MigrationService.migrateFileToDatabase] ✓ Connected to MongoDB - Database: ${dbName}`
+  )
+
+  return { mongoClient, db }
+}
+
+function getEntityTypes(entityType) {
+  return entityType === 'both' ? Object.values(ENTITY_TYPES) : [entityType]
+}
+
+async function closeDatabaseConnection(mongoClient) {
+  if (!mongoClient) {
+    return
+  }
+
+  logger.debug(
+    '[MigrationService.migrateFileToDatabase] Closing MongoDB connection'
+  )
+  await mongoClient.close()
+  logger.debug(
+    '[MigrationService.migrateFileToDatabase] ✓ MongoDB connection closed'
+  )
+}
+
+async function cleanupTemporaryFile(tempFilePath) {
+  if (!tempFilePath) {
+    return
+  }
+
+  try {
+    await fs.promises.unlink(tempFilePath)
+    logger.debug(
+      '[MigrationService.migrateFileToDatabase] ✓ Temporary file cleaned up'
+    )
+  } catch (error) {
+    logger.warn(
+      `[MigrationService.migrateFileToDatabase] Warning: Failed to cleanup temp file: ${error.message}`
+    )
   }
 }
 
