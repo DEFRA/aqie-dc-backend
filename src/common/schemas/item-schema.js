@@ -209,7 +209,11 @@ export const applianceSchema = Joi.object({
   legacy: Joi.object({
     comments: Joi.array().optional().description('Legacy comments'),
     applianceId: Joi.string().optional().description('Legacy appliance ID'),
-    postId: Joi.string().optional().description('Legacy post ID, used as a unique identifier during migration of records'),
+    postId: Joi.string()
+      .optional()
+      .description(
+        'Legacy post ID, used as a unique identifier during migration of records'
+      ),
     applicationId: Joi.string().optional().description('Legacy application ID'),
     linkedApplicationIds: Joi.array()
       .items(Joi.string())
