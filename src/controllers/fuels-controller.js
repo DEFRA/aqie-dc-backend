@@ -263,8 +263,38 @@ function getLegacyFuelDetails(item) {
     isLegacyRecord: item.isLegacyRecord ?? false,
     legacy: {
       applicationId: legacy.applicationId ?? null,
+      fuelId: legacy.fuelId ?? null,
       comments: Array.isArray(legacy.comments) ? legacy.comments : []
     }
+  }
+}
+
+// Fuel details shown on the record's "Fuel details" page. Always returned in full (null
+// for anything missing, [] for no additional brand names) so the frontend only maps labels.
+// additionalBrandNames is stored as a comma-separated string.
+function getFuelDetailsFields(item) {
+  const originalFuel = item.originalFuel ?? {}
+  const fuelDescription = item.fuelDescription ?? {}
+
+  return {
+    additionalBrandNames: (item.additionalBrandNames ?? '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
+    originalFuel: {
+      manufacturer: originalFuel.manufacturer ?? null,
+      name: originalFuel.name ?? null,
+      isChangedOrMixed: originalFuel.isChangedOrMixed ?? null,
+      changes: originalFuel.changes ?? null
+    },
+    fuelDescription: {
+      appearance: fuelDescription.appearance ?? null,
+      weight: fuelDescription.weight ?? null,
+      composition: fuelDescription.composition ?? null,
+      sulphurContent: fuelDescription.sulphurContent ?? null
+    },
+    manufacturingProcess: item.manufacturingProcess ?? null,
+    hasQualityControlSystem: item.hasQualityControlSystem ?? null
   }
 }
 
@@ -293,7 +323,12 @@ async function getAdminFuelById(db, id, logger) {
           fuelStatus: 1,
           technicalReview: 1,
           testResults: 1,
-          legacy: 1
+          legacy: 1,
+          additionalBrandNames: 1,
+          originalFuel: 1,
+          fuelDescription: 1,
+          manufacturingProcess: 1,
+          hasQualityControlSystem: 1
         }
       }
     )
@@ -322,6 +357,7 @@ async function getAdminFuelById(db, id, logger) {
         name: item.brandName ?? '',
         applicationId: item.applicationId ?? null,
         ...getLegacyFuelDetails(item),
+        ...getFuelDetailsFields(item),
         supplierType: item.supplierType ?? null,
         status: item.fuelStatus,
         certifications: mapCertifications(item),
