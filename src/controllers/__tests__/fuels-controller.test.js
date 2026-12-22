@@ -512,7 +512,7 @@ describe('fuels-controller', () => {
           canTogglePublicVisibility: true,
           isVisibleToPublic: true,
           isLegacyRecord: false,
-          legacy: { applicationId: null, fuelId: null, comments: [] },
+          legacy: { applicationId: null, comments: [] },
           technicalReview: { status: 'accepted' },
           hasTestResults: false,
           testResults: null,
@@ -625,7 +625,6 @@ describe('fuels-controller', () => {
         isLegacyRecord: true,
         legacy: {
           applicationId: 'CAA-EA-00000799',
-          fuelId: null,
           comments: ['Imported']
         }
       })
@@ -644,12 +643,11 @@ describe('fuels-controller', () => {
       expect(data.applicationId).toBeNull()
       expect(data.legacy).toEqual({
         applicationId: null,
-        fuelId: null,
         comments: []
       })
     })
 
-    test('returns the legacy fuel id and fuel details for a legacy fuel', async () => {
+    test('returns the fuel details for a legacy fuel', async () => {
       findCertified.mockReturnValueOnce([])
       collection.findOne.mockResolvedValue({
         id: 'FUEL-8',
@@ -658,12 +656,11 @@ describe('fuels-controller', () => {
         fuelStatus: 'live',
         fuelDescription: { appearance: 'Pillow-shaped briquettes' },
         manufacturingProcess: 'Roll-pressing',
-        legacy: { fuelId: 4 }
+        legacy: { comments: [] }
       })
 
       const { data } = await getAdminFuelById(db, 'FUEL-8', mockLogger)
 
-      expect(data.legacy.fuelId).toBe(4)
       expect(data.fuelDescription).toEqual({
         appearance: 'Pillow-shaped briquettes',
         weight: null,

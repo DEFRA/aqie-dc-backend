@@ -263,43 +263,47 @@ function getLegacyFuelDetails(item) {
     isLegacyRecord: item.isLegacyRecord ?? false,
     legacy: {
       applicationId: legacy.applicationId ?? null,
-      fuelId: legacy.fuelId ?? null,
       comments: Array.isArray(legacy.comments) ? legacy.comments : []
     }
   }
 }
 
-// Fuel details shown on the record's "Fuel details" page. Always returned in full (null
-// for anything missing, [] for no additional brand names) so the frontend only maps labels.
-// additionalBrandNames is stored as a comma-separated string.
-function pickOrNull(source, keys) {
-  const values = source ?? {}
-  return Object.fromEntries(keys.map((key) => [key, values[key] ?? null]))
-}
-
-function splitBrandNames(value) {
-  return (value ?? '')
-    .split(',')
-    .map((name) => name.trim())
+// Stored as a comma-separated string; tolerate an array too.
+const toBrandNameList = (value) =>
+  (Array.isArray(value) ? value : String(value ?? '').split(','))
+    .map((name) => String(name).trim())
     .filter(Boolean)
+
+function getOriginalFuel(item) {
+  const {
+    manufacturer = null,
+    name = null,
+    isChangedOrMixed = null,
+    changes = null
+  } = item.originalFuel ?? {}
+
+  return { manufacturer, name, isChangedOrMixed, changes }
 }
 
+function getFuelDescription(item) {
+  const {
+    appearance = null,
+    weight = null,
+    composition = null,
+    sulphurContent = null
+  } = item.fuelDescription ?? {}
+
+  return { appearance, weight, composition, sulphurContent }
+}
+
+// Always returns every field (null when missing, [] for no names) so the frontend only maps labels.
 function getFuelDetailsFields(item) {
   return {
-    additionalBrandNames: splitBrandNames(item.additionalBrandNames),
-    originalFuel: pickOrNull(item.originalFuel, [
-      'manufacturer',
-      'name',
-      'isChangedOrMixed',
-      'changes'
-    ]),
-    fuelDescription: pickOrNull(item.fuelDescription, [
-      'appearance',
-      'weight',
-      'composition',
-      'sulphurContent'
-    ]),
-    ...pickOrNull(item, ['manufacturingProcess', 'hasQualityControlSystem'])
+    additionalBrandNames: toBrandNameList(item.additionalBrandNames),
+    originalFuel: getOriginalFuel(item),
+    fuelDescription: getFuelDescription(item),
+    manufacturingProcess: item.manufacturingProcess ?? null,
+    hasQualityControlSystem: item.hasQualityControlSystem ?? null
   }
 }
 
