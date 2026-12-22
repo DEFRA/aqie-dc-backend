@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applianceSchema, fuelSchema } from './item-schema.js'
+import { applianceSchema, fuelSchema } from '../item-schema.js'
 import applianceExample from '#src/sample-data/appliance-example.js'
 import fuelExample from '#src/sample-data/fuel-example.js'
 

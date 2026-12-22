@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mockGetApplianceTypes = vi.fn()
 
-vi.mock('../../controllers/appliance-types-controller.js', () => ({
+vi.mock('../../../controllers/appliance-types-controller.js', () => ({
   getApplianceTypes: mockGetApplianceTypes
 }))
 
-const { getApplianceTypes } = await import('./get-appliance-types.js')
+const { getApplianceTypes } = await import('../get-appliance-types.js')
 
 describe('GET /appliance-types route', () => {
   beforeEach(() => {

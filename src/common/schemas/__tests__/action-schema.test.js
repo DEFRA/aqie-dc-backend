@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { actionSchema, actionWording } from './action-schema.js'
+import { actionSchema, actionWording } from '../action-schema.js'
 
 const validEntry = {
   id: 'ACT-1001',

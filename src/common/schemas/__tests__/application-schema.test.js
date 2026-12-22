@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import { applicationsSchema } from './application-schema.js'
+import { applicationsSchema } from '../application-schema.js'
 import {
   applianceApplicationExample,
   fuelApplicationExample
-} from '../../sample-data/application-example.js'
+} from '../../../sample-data/application-example.js'
 
 describe('application-schema applicationsSchema', () => {
   test('accepts valid appliance application payload from sample data', () => {

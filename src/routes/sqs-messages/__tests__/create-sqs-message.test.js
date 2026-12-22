@@ -1,5 +1,5 @@
 import { beforeEach, describe, test, expect, vi } from 'vitest'
-import { createSqsMessage } from './create-sqs-message.js'
+import { createSqsMessage } from '../create-sqs-message.js'
 import * as sqsMessagesController from '#src/controllers/sqs-messages-controller.js'
 import { statusCodes } from '#src/common/constants/status-codes.js'
 
