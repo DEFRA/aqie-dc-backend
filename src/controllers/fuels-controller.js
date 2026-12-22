@@ -272,29 +272,34 @@ function getLegacyFuelDetails(item) {
 // Fuel details shown on the record's "Fuel details" page. Always returned in full (null
 // for anything missing, [] for no additional brand names) so the frontend only maps labels.
 // additionalBrandNames is stored as a comma-separated string.
-function getFuelDetailsFields(item) {
-  const originalFuel = item.originalFuel ?? {}
-  const fuelDescription = item.fuelDescription ?? {}
+function pickOrNull(source, keys) {
+  const values = source ?? {}
+  return Object.fromEntries(keys.map((key) => [key, values[key] ?? null]))
+}
 
+function splitBrandNames(value) {
+  return (value ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
+}
+
+function getFuelDetailsFields(item) {
   return {
-    additionalBrandNames: (item.additionalBrandNames ?? '')
-      .split(',')
-      .map((name) => name.trim())
-      .filter(Boolean),
-    originalFuel: {
-      manufacturer: originalFuel.manufacturer ?? null,
-      name: originalFuel.name ?? null,
-      isChangedOrMixed: originalFuel.isChangedOrMixed ?? null,
-      changes: originalFuel.changes ?? null
-    },
-    fuelDescription: {
-      appearance: fuelDescription.appearance ?? null,
-      weight: fuelDescription.weight ?? null,
-      composition: fuelDescription.composition ?? null,
-      sulphurContent: fuelDescription.sulphurContent ?? null
-    },
-    manufacturingProcess: item.manufacturingProcess ?? null,
-    hasQualityControlSystem: item.hasQualityControlSystem ?? null
+    additionalBrandNames: splitBrandNames(item.additionalBrandNames),
+    originalFuel: pickOrNull(item.originalFuel, [
+      'manufacturer',
+      'name',
+      'isChangedOrMixed',
+      'changes'
+    ]),
+    fuelDescription: pickOrNull(item.fuelDescription, [
+      'appearance',
+      'weight',
+      'composition',
+      'sulphurContent'
+    ]),
+    ...pickOrNull(item, ['manufacturingProcess', 'hasQualityControlSystem'])
   }
 }
 
