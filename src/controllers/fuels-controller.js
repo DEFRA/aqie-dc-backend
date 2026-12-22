@@ -229,7 +229,7 @@ async function updateFuel(db, fuelId, updates, logger) {
       { $set: { ...toDotted(changes), updatedAt: now } }
     )
     if (result.matchedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
     const updated = await collection.findOne({ id: fuelId })
     return { updated }
@@ -248,7 +248,7 @@ async function deleteFuel(db, fuelId, logger) {
     const collection = db.collection(FUELS_COLLECTION)
     const result = await collection.deleteOne({ id: fuelId })
     if (result.deletedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
     return { deleted: true }
   } catch (error) {

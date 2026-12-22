@@ -448,7 +448,11 @@ describe('fuels-controller', () => {
 
       const result = await updateFuel(db, 'FUEL-001', {}, mockLogger)
 
-      expect(result.notFound).toBe(true)
+      expect(result).toEqual({
+        success: false,
+        message: 'Fuel not found',
+        notFound: true
+      })
     })
 
     test('handles update errors', async () => {
@@ -478,7 +482,11 @@ describe('fuels-controller', () => {
 
       const result = await deleteFuel(db, 'FUEL-001', mockLogger)
 
-      expect(result.notFound).toBe(true)
+      expect(result).toEqual({
+        success: false,
+        message: 'Fuel not found',
+        notFound: true
+      })
     })
 
     test('handles delete errors', async () => {

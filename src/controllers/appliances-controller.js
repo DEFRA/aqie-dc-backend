@@ -248,7 +248,7 @@ async function updateAppliance(db, id, updates, logger) {
     )
 
     if (result.matchedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     const updated = await collection.findOne({ id })
@@ -271,7 +271,7 @@ async function deleteAppliance(db, id, logger) {
     const result = await collection.deleteOne({ id })
 
     if (result.deletedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     logger.info(`Appliance deleted: ${id}`)
