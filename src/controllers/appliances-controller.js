@@ -174,7 +174,7 @@ async function getAllAppliances(
       const allAppliances = await cursor.toArray()
       return {
         success: true,
-        data: allAppliances.map((item) => mapApplianceSummary(item))
+        data: allAppliances.map(mapApplianceSummary)
       }
     }
 
@@ -188,7 +188,7 @@ async function getAllAppliances(
 
     return {
       success: true,
-      data: appliances.map((item) => mapApplianceSummary(item)),
+      data: appliances.map(mapApplianceSummary),
       pagination: {
         page,
         limit,
@@ -326,6 +326,25 @@ async function getAllAdminAppliances(
   }
 }
 
+const ADMIN_APPLIANCE_PROJECTION = {
+  _id: 0,
+  id: 1,
+  modelName: 1,
+  modelNumber: 1,
+  applicationId: 1,
+  isLegacyRecord: 1,
+  isVisibleToPublic: 1,
+  englandCertification: 1,
+  scotlandCertification: 1,
+  walesCertification: 1,
+  nIrelandCertification: 1,
+  applianceStatus: 1,
+  technicalReview: 1,
+  instructionManual: 1,
+  servicingManual: 1,
+  legacy: 1
+}
+
 /**
 - Admin: get a single appliance record for the admin frontend
  */
@@ -335,24 +354,7 @@ async function getAdminApplianceById(db, id, logger) {
     const item = await db.collection(APPLIANCES_COLLECTION).findOne(
       { id },
       {
-        projection: {
-          _id: 0,
-          id: 1,
-          modelName: 1,
-          modelNumber: 1,
-          applicationId: 1,
-          isLegacyRecord: 1,
-          isVisibleToPublic: 1,
-          englandCertification: 1,
-          scotlandCertification: 1,
-          walesCertification: 1,
-          nIrelandCertification: 1,
-          applianceStatus: 1,
-          technicalReview: 1,
-          instructionManual: 1,
-          servicingManual: 1,
-          legacy: 1
-        }
+        projection: ADMIN_APPLIANCE_PROJECTION
       }
     )
 

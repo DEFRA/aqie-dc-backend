@@ -80,6 +80,26 @@ function validateTechnicalReviewCheck(check, result, data) {
   return group
 }
 
+const APPLIANCE_REVIEW_PROJECTION = {
+  id: 1,
+  modelName: 1,
+  modelNumber: 1,
+  applicationId: 1,
+  applianceType: 1,
+  otherApplianceType: 1,
+  isVariant: 1,
+  existingAuthorisedAppliance: 1,
+  nominalOutput: 1,
+  isMultifuelAppliance: 1,
+  permittedFuels: 1,
+  isPermittedToBurnWood: 1,
+  additionalConditions: 1,
+  testResults: 1,
+  instructionManual: 1,
+  technicalReview: 1,
+  _id: 0
+}
+
 /**
  * Get the technical review state for one appliance.
  * Returns only the fields the review screen needs, not the whole record.
@@ -90,25 +110,7 @@ async function getApplianceReview(db, id, logger) {
     const item = await db.collection(APPLIANCES_COLLECTION).findOne(
       { id },
       {
-        projection: {
-          id: 1,
-          modelName: 1,
-          modelNumber: 1,
-          applicationId: 1,
-          applianceType: 1,
-          otherApplianceType: 1,
-          isVariant: 1,
-          existingAuthorisedAppliance: 1,
-          nominalOutput: 1,
-          isMultifuelAppliance: 1,
-          permittedFuels: 1,
-          isPermittedToBurnWood: 1,
-          additionalConditions: 1,
-          testResults: 1,
-          instructionManual: 1,
-          technicalReview: 1,
-          _id: 0
-        }
+        projection: APPLIANCE_REVIEW_PROJECTION
       }
     )
 

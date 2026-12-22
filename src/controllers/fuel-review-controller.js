@@ -70,6 +70,31 @@ function validateFuelCheck(check, result, data) {
   return group
 }
 
+const FUEL_REVIEW_STATE_PROJECTION = {
+  supplierType: 1,
+  technicalReview: 1,
+  _id: 0
+}
+
+const FUEL_REVIEW_PROJECTION = {
+  id: 1,
+  applicationId: 1,
+  brandName: 1,
+  additionalBrandNames: 1,
+  hasAdditionalBrandNames: 1,
+  companyAddress: 1,
+  companyFullAddress: 1,
+  supplierType: 1,
+  fuelBagging: 1,
+  fuelDescription: 1,
+  manufacturingProcess: 1,
+  hasQualityControlSystem: 1,
+  originalFuel: 1,
+  testResults: 1,
+  technicalReview: 1,
+  _id: 0
+}
+
 /**
  * Get the technical review state for one fuel.
  * Returns only the fields the review screen needs; company contact details are excluded.
@@ -80,24 +105,7 @@ async function getFuelReview(db, fuelId, logger) {
     const item = await db.collection(FUELS_COLLECTION).findOne(
       { id: fuelId },
       {
-        projection: {
-          id: 1,
-          applicationId: 1,
-          brandName: 1,
-          additionalBrandNames: 1,
-          hasAdditionalBrandNames: 1,
-          companyAddress: 1,
-          companyFullAddress: 1,
-          supplierType: 1,
-          fuelBagging: 1,
-          fuelDescription: 1,
-          manufacturingProcess: 1,
-          hasQualityControlSystem: 1,
-          originalFuel: 1,
-          testResults: 1,
-          technicalReview: 1,
-          _id: 0
-        }
+        projection: FUEL_REVIEW_PROJECTION
       }
     )
 
@@ -137,10 +145,7 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
 
     const item = await db
       .collection(FUELS_COLLECTION)
-      .findOne(
-        { id: fuelId },
-        { projection: { supplierType: 1, technicalReview: 1, _id: 0 } }
-      )
+      .findOne({ id: fuelId }, { projection: FUEL_REVIEW_STATE_PROJECTION })
 
     if (!item) {
       return notFoundResult(FUEL_NOT_FOUND)
@@ -184,10 +189,7 @@ async function updateFuelReview(db, fuelId, decision, logger) {
   try {
     const item = await db
       .collection(FUELS_COLLECTION)
-      .findOne(
-        { id: fuelId },
-        { projection: { supplierType: 1, technicalReview: 1, _id: 0 } }
-      )
+      .findOne({ id: fuelId }, { projection: FUEL_REVIEW_STATE_PROJECTION })
 
     if (!item) {
       return notFoundResult(FUEL_NOT_FOUND)

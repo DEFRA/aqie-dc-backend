@@ -117,7 +117,7 @@ async function getAllFuels(db, logger) {
 
     return {
       success: true,
-      data: fuels.map((item) => mapFuelSummary(item))
+      data: fuels.map(mapFuelSummary)
     }
   } catch (error) {
     logger.error(error, 'Failed to fetch fuels')
@@ -271,6 +271,24 @@ function getLegacyFuelDetails(item) {
   }
 }
 
+const ADMIN_FUEL_PROJECTION = {
+  _id: 0,
+  id: 1,
+  brandName: 1,
+  applicationId: 1,
+  supplierType: 1,
+  isLegacyRecord: 1,
+  legacy: 1,
+  isVisibleToPublic: 1,
+  englandCertification: 1,
+  scotlandCertification: 1,
+  walesCertification: 1,
+  nIrelandCertification: 1,
+  fuelStatus: 1,
+  technicalReview: 1,
+  testResults: 1
+}
+
 /**
  * Admin: get a single fuel record for the admin frontend.
  * The response is fully normalised so the frontend only maps values to labels.
@@ -281,23 +299,7 @@ async function getAdminFuelById(db, id, logger) {
     const item = await db.collection(FUELS_COLLECTION).findOne(
       { id },
       {
-        projection: {
-          _id: 0,
-          id: 1,
-          brandName: 1,
-          applicationId: 1,
-          supplierType: 1,
-          isLegacyRecord: 1,
-          legacy: 1,
-          isVisibleToPublic: 1,
-          englandCertification: 1,
-          scotlandCertification: 1,
-          walesCertification: 1,
-          nIrelandCertification: 1,
-          fuelStatus: 1,
-          technicalReview: 1,
-          testResults: 1
-        }
+        projection: ADMIN_FUEL_PROJECTION
       }
     )
 
