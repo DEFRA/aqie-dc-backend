@@ -512,10 +512,10 @@ describe('fuels-controller', () => {
           canTogglePublicVisibility: true,
           isVisibleToPublic: true,
           isLegacyRecord: false,
+          legacy: { applicationId: null, fuelId: null, comments: [] },
           technicalReview: { status: 'accepted' },
           hasTestResults: false,
           testResults: null,
-          legacy: { applicationId: null, fuelId: null, comments: [] },
           additionalBrandNames: [],
           originalFuel: {
             manufacturer: null,

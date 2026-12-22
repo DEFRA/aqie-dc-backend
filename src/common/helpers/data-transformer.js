@@ -37,6 +37,12 @@ export const generateNextId = (lastId) => {
   return `${prefix}-${sequence}`
 }
 
+// Use existing ID as-is for fuel migration (preserves the Excel fuel ID)
+// Example: input "F001" -> output "F001" (no transformation)
+export const preserveExistingId = (existingId) => {
+  return existingId ? String(existingId).trim() : null
+}
+
 // Returns the full address as an array of strings containing only non-empty address lines (UK and non-UK)
 // Examples:
 //   UK:       { companyAddress: { line1: '1 High St', line2: '', city: 'Leeds', county: null, postcode: 'LS1 1AA', country: 'England' } }
