@@ -1,3 +1,4 @@
+import { REVIEW_STATUS } from '../constants/statuses.js'
 import { CERTIFICATION_FIELDS, findCertified } from './certification.js'
 import { calculateItemStatus } from './item-status.js'
 import { toUserActor } from './action-history.js'
@@ -49,7 +50,7 @@ export async function updateItemVisibility(
 
     // Mirrors calculateItemStatus: visibility only affects accepted, certified items
     const canTogglePublicVisibility =
-      item.technicalReview?.status === 'accepted' &&
+      item.technicalReview?.status === REVIEW_STATUS.ACCEPTED &&
       findCertified(item).length > 0
 
     if (!canTogglePublicVisibility) {

@@ -1,6 +1,7 @@
+import { REVIEW_STATUS } from '../constants/statuses.js'
 import Boom from '@hapi/boom'
 
-const IN_REVIEW = 'in_review'
+const IN_REVIEW = REVIEW_STATUS.IN_REVIEW
 
 function requireBoolean(check, result) {
   if (typeof result !== 'boolean') {

@@ -1,3 +1,4 @@
+import { COUNTRY_STATUS } from '../../common/constants/statuses.js'
 import {
   APPLIANCES_COLLECTION,
   FUELS_COLLECTION
@@ -86,7 +87,7 @@ export const isValidStatusTransition = (currentStatus, newStatus) => {
 
 const readCertification = (item, certificationField, logger) => {
   const certification = item[certificationField] || {}
-  const status = certification.status || 'awaiting_decision'
+  const status = certification.status || COUNTRY_STATUS.AWAITING_DECISION
 
   if (!certification.status) {
     logger?.debug?.(

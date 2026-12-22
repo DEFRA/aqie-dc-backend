@@ -1,4 +1,8 @@
 import {
+  APPLICATION_STATUS,
+  REVIEW_STATUS
+} from '../common/constants/statuses.js'
+import {
   APPLIANCES_COLLECTION,
   APPLICATIONS_COLLECTION,
   FUELS_COLLECTION
@@ -75,7 +79,7 @@ function buildApplication(applicationData, id) {
   return {
     id,
     type: applicationData.type,
-    status: applicationData.status || 'new',
+    status: applicationData.status || APPLICATION_STATUS.NEW,
     reviewedBy: applicationData.reviewedBy || null,
     submittedAt: applicationData.submittedAt
       ? new Date(applicationData.submittedAt)
@@ -111,7 +115,7 @@ async function insertLinkedItems(
       ...item,
       id,
       applicationId,
-      technicalReview: { status: 'new', ...item.technicalReview }
+      technicalReview: { status: REVIEW_STATUS.NEW, ...item.technicalReview }
     }
   })
 
@@ -338,7 +342,10 @@ async function searchApplications(db, { query, page = 1, limit = 20 }, logger) {
   }
 }
 
-const STATUS_TO_COUNT_KEY = { new: 'new', in_progress: 'inProgress' }
+const STATUS_TO_COUNT_KEY = {
+  [APPLICATION_STATUS.NEW]: 'new',
+  [APPLICATION_STATUS.IN_PROGRESS]: 'inProgress'
+}
 
 async function countApplicationsByStatus(db) {
   const counts = {
@@ -454,7 +461,7 @@ function fetchItemNames(db, { collectionName, nameField }, applicationIds) {
 }
 
 function groupByStatus(applications, items, nameField, logger) {
-  const statusToKey = { new: 'new', in_progress: 'inProgress' }
+  const statusToKey = STATUS_TO_COUNT_KEY
   const grouped = { new: [], inProgress: [] }
 
   for (const app of applications) {
@@ -483,7 +490,7 @@ async function getApplicationsSummaryByStatus(
   db,
   logger,
   type,
-  statuses = ['new', 'in_progress']
+  statuses = [APPLICATION_STATUS.NEW, APPLICATION_STATUS.IN_PROGRESS]
 ) {
   ensureLogger(logger)
   try {

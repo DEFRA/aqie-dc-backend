@@ -1,3 +1,4 @@
+import { APPLICATION_STATUS } from '../constants/statuses.js'
 import { APPLICATIONS_COLLECTION } from '../constants/collections.js'
 /**
 - Common controller utilities and constants
@@ -25,7 +26,7 @@ function notFoundResult(message) {
 async function getCompleteApplicationIds(db) {
   const completeApplications = await db
     .collection(APPLICATIONS_COLLECTION)
-    .find({ status: 'complete' })
+    .find({ status: APPLICATION_STATUS.COMPLETE })
     .project({ id: 1, _id: 0 })
     .toArray()
 

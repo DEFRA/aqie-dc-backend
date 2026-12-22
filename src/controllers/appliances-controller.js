@@ -1,3 +1,4 @@
+import { ITEM_STATUS } from '../common/constants/statuses.js'
 import { APPLIANCES_COLLECTION } from '../common/constants/collections.js'
 import {
   generateNextId,
@@ -105,7 +106,7 @@ function buildPublicSearchQuery({
   fuelsAllowed = [],
   applianceType = []
 }) {
-  const conditions = [{ applianceStatus: 'live' }]
+  const conditions = [{ applianceStatus: ITEM_STATUS.LIVE }]
 
   const terms = query
     .split(',')
@@ -208,7 +209,10 @@ async function getApplianceById(db, id, logger) {
   ensureLogger(logger)
   try {
     const collection = db.collection(APPLIANCES_COLLECTION)
-    const item = await collection.findOne({ id, applianceStatus: 'live' })
+    const item = await collection.findOne({
+      id,
+      applianceStatus: ITEM_STATUS.LIVE
+    })
 
     if (!item) {
       return notFoundResult(APPLIANCE_NOT_FOUND)
@@ -312,7 +316,7 @@ async function getAllAdminAppliances(
         mapItem: (item) => ({
           id: item.id || '',
           name: item.modelName || '',
-          status: item.applianceStatus || 'pending'
+          status: item.applianceStatus || ITEM_STATUS.PENDING
         })
       }
     )

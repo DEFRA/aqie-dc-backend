@@ -1,3 +1,7 @@
+import {
+  APPLICATION_STATUS,
+  COUNTRY_STATUS
+} from '../common/constants/statuses.js'
 import { APPLICATIONS_COLLECTION } from '../common/constants/collections.js'
 /**
  * Application Review Controller
@@ -92,9 +96,9 @@ const markAwaitingDecision = (db, collectionName, applicationId, items) =>
         {
           applicationId,
           id: { $in: items.map((item) => item.id) },
-          [`${field}.status`]: 'new'
+          [`${field}.status`]: COUNTRY_STATUS.NEW
         },
-        { $set: { [`${field}.status`]: 'awaiting_decision' } }
+        { $set: { [`${field}.status`]: COUNTRY_STATUS.AWAITING_DECISION } }
       )
     )
   )
@@ -208,7 +212,7 @@ async function completeApplication(db, id, payload, logger) {
     const acceptedItems = groupItemsByTechReviewStatus(linkedItems).accepted
 
     // A repeat completion (e.g. a double submit) must not repeat history or the email.
-    const firstCompletion = application.status !== 'complete'
+    const firstCompletion = application.status !== APPLICATION_STATUS.COMPLETE
 
     if (firstCompletion) {
       await recordReviewOutcomes(
@@ -231,7 +235,7 @@ async function completeApplication(db, id, payload, logger) {
       { id },
       {
         $set: {
-          status: 'complete',
+          status: APPLICATION_STATUS.COMPLETE,
           reviewedBy,
           reviewedAt,
           updatedAt: reviewedAt
@@ -247,7 +251,7 @@ async function completeApplication(db, id, payload, logger) {
     return {
       success: true,
       message: 'Application completed successfully',
-      data: { id, status: 'complete', reviewedBy, reviewedAt }
+      data: { id, status: APPLICATION_STATUS.COMPLETE, reviewedBy, reviewedAt }
     }
   } catch (error) {
     logger.error(error, 'Failed to complete application')
@@ -276,7 +280,7 @@ async function startApplication(db, id, payload, logger) {
       { id },
       {
         $set: {
-          status: 'in_progress',
+          status: APPLICATION_STATUS.IN_PROGRESS,
           reviewedBy,
           updatedAt
         }
@@ -288,7 +292,12 @@ async function startApplication(db, id, payload, logger) {
     return {
       success: true,
       message: 'Application set to in progress successfully',
-      data: { id, status: 'in_progress', reviewedBy, updatedAt }
+      data: {
+        id,
+        status: APPLICATION_STATUS.IN_PROGRESS,
+        reviewedBy,
+        updatedAt
+      }
     }
   } catch (error) {
     logger.error(error, 'Failed to set application to in progress')

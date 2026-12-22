@@ -1,3 +1,4 @@
+import { REVIEW_STATUS } from '../common/constants/statuses.js'
 import { APPLIANCES_COLLECTION } from '../common/constants/collections.js'
 import Boom from '@hapi/boom'
 import {
@@ -189,7 +190,10 @@ async function updateApplianceReview(db, id, decision, logger) {
 
     const { status, reviewedBy } = decision
 
-    if (status === 'accepted' && !canAcceptReview(item.technicalReview)) {
+    if (
+      status === REVIEW_STATUS.ACCEPTED &&
+      !canAcceptReview(item.technicalReview)
+    ) {
       return {
         success: false,
         message: 'Appliance cannot be accepted until every check has passed',

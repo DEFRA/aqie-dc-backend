@@ -1,3 +1,4 @@
+import { ITEM_STATUS } from '../common/constants/statuses.js'
 import { FUELS_COLLECTION } from '../common/constants/collections.js'
 import {
   generateNextId,
@@ -151,7 +152,7 @@ async function getAdminFuels(
         mapItem: (item) => ({
           id: item.id || '',
           brandName: item.brandName || '',
-          status: item.fuelStatus || 'pending'
+          status: item.fuelStatus || ITEM_STATUS.PENDING
         })
       }
     )

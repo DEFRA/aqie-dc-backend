@@ -1,3 +1,4 @@
+import { REVIEW_STATUS } from '../common/constants/statuses.js'
 import { FUELS_COLLECTION } from '../common/constants/collections.js'
 import Boom from '@hapi/boom'
 import {
@@ -196,7 +197,7 @@ async function updateFuelReview(db, fuelId, decision, logger) {
     const { supplierType, technicalReview } = item
 
     if (
-      status === 'accepted' &&
+      status === REVIEW_STATUS.ACCEPTED &&
       !canAcceptFuelReview(technicalReview, supplierType)
     ) {
       return {

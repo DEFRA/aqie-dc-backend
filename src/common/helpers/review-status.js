@@ -1,3 +1,4 @@
+import { REVIEW_STATUS } from '../constants/statuses.js'
 // Technical review status helpers
 //
 // Two levels of review:
@@ -128,13 +129,20 @@ export const canAcceptFuelReview = (technicalReview, supplierType) =>
 // isApplicationReviewComplete to check whether every item has reached a final status.
 // FE only needs array of accepted and rejected items; 'new'/'in_review' items are outstanding and array of them not needed
 export const groupItemsByTechReviewStatus = (items = []) => ({
-  accepted: items.filter((item) => item.technicalReview?.status === 'accepted'),
-  rejected: items.filter((item) => item.technicalReview?.status === 'rejected')
+  accepted: items.filter(
+    (item) => item.technicalReview?.status === REVIEW_STATUS.ACCEPTED
+  ),
+  rejected: items.filter(
+    (item) => item.technicalReview?.status === REVIEW_STATUS.REJECTED
+  )
 })
 
 // Application level: true once every item (appliance or fuel) has reached
 // accepted/rejected - none are still outstanding.
-export const REVIEWED_STATUSES = ['accepted', 'rejected']
+export const REVIEWED_STATUSES = [
+  REVIEW_STATUS.ACCEPTED,
+  REVIEW_STATUS.REJECTED
+]
 const REVIEWED_STATUSES_SET = new Set(REVIEWED_STATUSES)
 
 // True once an item's review has reached a final status (accepted/rejected).
