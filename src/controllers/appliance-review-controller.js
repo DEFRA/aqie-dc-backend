@@ -4,10 +4,15 @@ import {
   getCheckGroup,
   getOutstandingChecks
 } from '../common/helpers/review-status.js'
+import {
+  buildCheckUpdatePayload,
+  requireBoolean
+} from '../common/helpers/review-checks.js'
 import { calculateItemStatus } from '../common/helpers/item-status.js'
 import { updateAppliance } from './appliances-controller.js'
 import {
   ensureLogger,
+  notFoundResult,
   APPLIANCE_NOT_FOUND
 } from '../common/helpers/controller-utils.js'
 
@@ -15,14 +20,6 @@ import {
  * Appliance Review Controller
  * Business logic for the technical review of an appliance
  */
-
-function requireBoolean(check, result) {
-  if (typeof result !== 'boolean') {
-    throw Boom.badRequest(
-      `${check} result must be true (passed) or false (failed)`
-    )
-  }
-}
 
 function validateAdditionalConditions(result, data) {
   const text = data?.additionalConditions?.trim()
@@ -81,17 +78,6 @@ function validateTechnicalReviewCheck(check, result, data) {
   return group
 }
 
-function buildCheckUpdatePayload(group, check, result, data) {
-  if (!data) {
-    return { technicalReview: { [group]: { [check]: result } } }
-  }
-
-  return {
-    ...data,
-    technicalReview: { [group]: { [check]: result } }
-  }
-}
-
 /**
  * Get the technical review state for one appliance.
  * Returns only the fields the review screen needs, not the whole record.
@@ -125,11 +111,7 @@ async function getApplianceReview(db, id, logger) {
     )
 
     if (!item) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     return {
@@ -160,29 +142,21 @@ async function recordApplianceCheck(db, id, check, result, logger, data) {
       .findOne({ id }, { projection: { technicalReview: 1, _id: 0 } })
 
     if (!item) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
-    const updates = buildCheckUpdatePayload(group, check, result, data)
-
-    // Any edit puts the review back in progress, including after a final decision, so a new decision is needed.
-    // Records saved with validation warnings may have no status stored.
-    if (item.technicalReview?.status !== 'in_review') {
-      updates.technicalReview.status = 'in_review'
-    }
+    const updates = buildCheckUpdatePayload(
+      group,
+      check,
+      result,
+      data,
+      item.technicalReview?.status
+    )
 
     const updated = await updateAppliance(db, id, updates, logger)
 
     if (updated.notFound) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     logger.info(`Appliance check ${check} recorded as ${result}: ${id}`)
@@ -209,11 +183,7 @@ async function updateApplianceReview(db, id, decision, logger) {
       .findOne({ id }, { projection: { technicalReview: 1, _id: 0 } })
 
     if (!item) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     const { status, reviewedBy } = decision
@@ -239,11 +209,7 @@ async function updateApplianceReview(db, id, decision, logger) {
     )
 
     if (result.notFound) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     await calculateItemStatus(db, 'appliance', id)

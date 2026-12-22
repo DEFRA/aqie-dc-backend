@@ -17,7 +17,8 @@ import {
   buildAdminSearchQuery,
   fetchPaginatedAdminItems,
   APPLIANCE_NOT_FOUND,
-  ID_PATTERN
+  ID_PATTERN,
+  notFoundResult
 } from '../common/helpers/controller-utils.js'
 
 /**
@@ -209,11 +210,7 @@ async function getApplianceById(db, id, logger) {
     const item = await collection.findOne({ id, applianceStatus: 'live' })
 
     if (!item) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     return {
@@ -355,11 +352,7 @@ async function getAdminApplianceById(db, id, logger) {
     )
 
     if (!item) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     const certifications = mapCertifications(item)

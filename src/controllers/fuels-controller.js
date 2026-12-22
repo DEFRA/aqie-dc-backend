@@ -15,7 +15,8 @@ import {
   buildAdminSearchQuery,
   fetchPaginatedAdminItems,
   FUEL_NOT_FOUND,
-  ID_PATTERN
+  ID_PATTERN,
+  notFoundResult
 } from '../common/helpers/controller-utils.js'
 
 /**
@@ -165,11 +166,7 @@ async function getFuelById(db, fuelId, logger) {
     const item = await collection.findOne({ id: fuelId })
 
     if (!item) {
-      return {
-        success: false,
-        message: FUEL_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     return {
@@ -299,7 +296,7 @@ async function getAdminFuelById(db, id, logger) {
     )
 
     if (!item) {
-      return { success: false, message: FUEL_NOT_FOUND, notFound: true }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     // Writes default fuelStatus to 'pending', so a missing value signals bad data.

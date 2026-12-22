@@ -1,3 +1,5 @@
+import { notFoundResult } from './controller-utils.js'
+
 // Maps an application's `type` field to its linked items (appliances or fuels) collection name.
 // Single source of truth so read and write paths can't drift on unknown/missing types.
 
@@ -41,4 +43,8 @@ export function validateApplicationType(type, logger) {
   }
 
   return { collectionName, nameField }
+}
+
+export function unknownTypeResponse(type) {
+  return notFoundResult(`Unknown application type: ${type}`)
 }

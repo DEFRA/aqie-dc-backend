@@ -2,7 +2,7 @@ import { CERTIFICATION_FIELDS, findCertified } from './certification.js'
 import { calculateItemStatus } from './item-status.js'
 import { toUserActor } from './action-history.js'
 import { validateApplicationType } from './application-type.js'
-import { ensureLogger } from './controller-utils.js'
+import { ensureLogger, notFoundResult } from './controller-utils.js'
 
 /**
  * Set public visibility for an appliance or fuel and recalculate its status
@@ -44,7 +44,7 @@ export async function updateItemVisibility(
     )
 
     if (!item) {
-      return { success: false, message: `${label} not found`, notFound: true }
+      return notFoundResult(`${label} not found`)
     }
 
     // Mirrors calculateItemStatus: visibility only affects accepted, certified items

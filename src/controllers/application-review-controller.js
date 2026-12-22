@@ -7,7 +7,10 @@ import {
   groupItemsByTechReviewStatus,
   isApplicationReviewComplete
 } from '../common/helpers/review-status.js'
-import { validateApplicationType } from '../common/helpers/application-type.js'
+import {
+  validateApplicationType,
+  unknownTypeResponse
+} from '../common/helpers/application-type.js'
 import { CERTIFICATION_FIELDS } from '../common/helpers/certification.js'
 import {
   SYSTEM_ACTOR,
@@ -17,7 +20,9 @@ import {
 import { calculateItemStatus } from '../common/helpers/item-status.js'
 import {
   ensureLogger,
-  APPLICATION_NOT_FOUND
+  APPLICATION_NOT_FOUND,
+  APPLICATIONS_COLLECTION,
+  notFoundResult
 } from '../common/helpers/controller-utils.js'
 
 const REVIEW_OUTCOME_ACTIONS = {
@@ -141,15 +146,13 @@ const refreshItemStatuses = (db, type, items, logger) =>
  * Returns `{ failure }` with a ready-made result when it cannot be completed.
  */
 const loadCompletableApplication = async (db, id, logger) => {
-  const application = await db.collection('Applications').findOne({ id })
+  const application = await db
+    .collection(APPLICATIONS_COLLECTION)
+    .findOne({ id })
 
   if (!application) {
     return {
-      failure: {
-        success: false,
-        message: APPLICATION_NOT_FOUND,
-        notFound: true
-      }
+      failure: notFoundResult(APPLICATION_NOT_FOUND)
     }
   }
 
@@ -159,13 +162,7 @@ const loadCompletableApplication = async (db, id, logger) => {
   )
 
   if (!applicationTypeDetails) {
-    return {
-      failure: {
-        success: false,
-        message: `Unknown application type: ${application.type}`,
-        notFound: true
-      }
-    }
+    return { failure: unknownTypeResponse(application.type) }
   }
 
   const { collectionName: itemsCollectionName } = applicationTypeDetails
@@ -230,7 +227,7 @@ async function completeApplication(db, id, payload, logger) {
     }
 
     // The application is now complete.
-    await db.collection('Applications').updateOne(
+    await db.collection(APPLICATIONS_COLLECTION).updateOne(
       { id },
       {
         $set: {
@@ -265,15 +262,11 @@ async function completeApplication(db, id, payload, logger) {
 async function startApplication(db, id, payload, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Applications')
+    const collection = db.collection(APPLICATIONS_COLLECTION)
     const application = await collection.findOne({ id })
 
     if (!application) {
-      return {
-        success: false,
-        message: APPLICATION_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLICATION_NOT_FOUND)
     }
 
     const { reviewedBy } = payload

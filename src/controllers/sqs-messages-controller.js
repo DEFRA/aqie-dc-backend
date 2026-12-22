@@ -2,6 +2,8 @@
  * SQS Messages Controller
  * Business logic for handling/storing payload (body) of SQS messages in the database for debugging and backup purposes.
  */
+import { notFoundResult } from '../common/helpers/controller-utils.js'
+
 const DUPLICATE_KEY_ERROR = 11000
 
 async function createSqsMessage(db, payload, logger) {
@@ -9,11 +11,7 @@ async function createSqsMessage(db, payload, logger) {
     const collection = db.collection('SqsMessages')
 
     if (!collection) {
-      return {
-        success: false,
-        message: 'SqsMessages collection not found',
-        notFound: true
-      }
+      return notFoundResult('SqsMessages collection not found')
     }
 
     const now = new Date()

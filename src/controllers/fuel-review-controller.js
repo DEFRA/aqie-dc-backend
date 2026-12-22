@@ -5,11 +5,16 @@ import {
   getFuelOutstandingChecks,
   isFuelCheckRequired
 } from '../common/helpers/review-status.js'
+import {
+  buildCheckUpdatePayload,
+  requireBoolean
+} from '../common/helpers/review-checks.js'
 import { calculateItemStatus } from '../common/helpers/item-status.js'
 import { getFullAddress } from '../common/helpers/data-transformer.js'
 import { updateFuel } from './fuels-controller.js'
 import {
   ensureLogger,
+  notFoundResult,
   FUEL_NOT_FOUND
 } from '../common/helpers/controller-utils.js'
 
@@ -17,20 +22,6 @@ import {
  * Fuel Review Controller
  * Business logic for the technical review of a fuel
  */
-
-const notFoundResult = () => ({
-  success: false,
-  message: FUEL_NOT_FOUND,
-  notFound: true
-})
-
-function requireBoolean(check, result) {
-  if (typeof result !== 'boolean') {
-    throw Boom.badRequest(
-      `${check} result must be true (passed) or false (failed)`
-    )
-  }
-}
 
 const isValidMeasurement = (value) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -77,17 +68,6 @@ function validateFuelCheck(check, result, data) {
   return group
 }
 
-function buildCheckUpdatePayload(group, check, result, data) {
-  if (!data) {
-    return { technicalReview: { [group]: { [check]: result } } }
-  }
-
-  return {
-    ...data,
-    technicalReview: { [group]: { [check]: result } }
-  }
-}
-
 /**
  * Get the technical review state for one fuel.
  * Returns only the fields the review screen needs; company contact details are excluded.
@@ -120,7 +100,7 @@ async function getFuelReview(db, fuelId, logger) {
     )
 
     if (!item) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     const { brandName, companyAddress, companyFullAddress, ...rest } = item
@@ -161,7 +141,7 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
       )
 
     if (!item) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     if (!isFuelCheckRequired(check, item.supplierType)) {
@@ -170,18 +150,18 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
       )
     }
 
-    const updates = buildCheckUpdatePayload(group, check, result, data)
-
-    // Any edit puts the review back in progress, including after a final decision, so a new decision is needed.
-    // Records saved with validation warnings may have no status stored.
-    if (item.technicalReview?.status !== 'in_review') {
-      updates.technicalReview.status = 'in_review'
-    }
+    const updates = buildCheckUpdatePayload(
+      group,
+      check,
+      result,
+      data,
+      item.technicalReview?.status
+    )
 
     const updated = await updateFuel(db, fuelId, updates, logger)
 
     if (updated.notFound) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     logger.info(`Fuel check ${check} recorded as ${result}: ${fuelId}`)
@@ -208,7 +188,7 @@ async function updateFuelReview(db, fuelId, decision, logger) {
       )
 
     if (!item) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     const { status, reviewedBy } = decision
@@ -241,7 +221,7 @@ async function updateFuelReview(db, fuelId, decision, logger) {
     )
 
     if (result.notFound) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     await calculateItemStatus(db, 'fuel', fuelId)
