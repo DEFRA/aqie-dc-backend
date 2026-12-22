@@ -185,6 +185,35 @@ async function getFuelById(db, fuelId, logger) {
   }
 }
 
+// PATCH validation skips schema defaults, so derive the flag here.
+function withDerivedFlags(updates) {
+  if (
+    !('additionalBrandNames' in updates) ||
+    'hasAdditionalBrandNames' in updates
+  ) {
+    return updates
+  }
+  return {
+    ...updates,
+    hasAdditionalBrandNames: Boolean(updates.additionalBrandNames?.trim())
+  }
+}
+
+const isPlainObjectValue = (value) =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+
+// Dotted $set cannot create sub-fields inside a stored null (e.g. fuelDescription on a rebrand).
+async function initialiseNullObjects(collection, fuelId, changes) {
+  for (const [key, value] of Object.entries(changes)) {
+    if (isPlainObjectValue(value)) {
+      await collection.updateOne(
+        { id: fuelId, [key]: null },
+        { $set: { [key]: {} } }
+      )
+    }
+  }
+}
+
 /**
 - Update a fuel
  */
@@ -193,26 +222,8 @@ async function updateFuel(db, fuelId, updates, logger) {
   try {
     const collection = db.collection(FUELS_COLLECTION)
     const now = new Date()
-    // PATCH validation skips schema defaults, so derive the flag here.
-    const changes =
-      'additionalBrandNames' in updates &&
-      !('hasAdditionalBrandNames' in updates)
-        ? {
-            ...updates,
-            hasAdditionalBrandNames: Boolean(
-              updates.additionalBrandNames?.trim()
-            )
-          }
-        : updates
-    // Dotted $set cannot create sub-fields inside a stored null (e.g. fuelDescription on a rebrand).
-    for (const [key, value] of Object.entries(changes)) {
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        await collection.updateOne(
-          { id: fuelId, [key]: null },
-          { $set: { [key]: {} } }
-        )
-      }
-    }
+    const changes = withDerivedFlags(updates)
+    await initialiseNullObjects(collection, fuelId, changes)
     const result = await collection.updateOne(
       { id: fuelId },
       { $set: { ...toDotted(changes), updatedAt: now } }

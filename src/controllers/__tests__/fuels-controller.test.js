@@ -404,6 +404,43 @@ describe('fuels-controller', () => {
       expect($set).not.toHaveProperty('hasAdditionalBrandNames')
     })
 
+    test('turns stored nulls into objects before the dotted update, for object values only', async () => {
+      collection.updateOne.mockResolvedValue({ matchedCount: 1 })
+      collection.findOne.mockResolvedValue({ id: 'FUEL-001' })
+
+      await updateFuel(
+        db,
+        'FUEL-001',
+        {
+          fuelDescription: { text: 'x' },
+          technicalReview: { status: 'new' },
+          brandName: 'Plain',
+          tags: ['a']
+        },
+        mockLogger
+      )
+
+      expect(collection.updateOne.mock.calls.map((call) => call[0])).toEqual([
+        { id: 'FUEL-001', fuelDescription: null },
+        { id: 'FUEL-001', technicalReview: null },
+        { id: 'FUEL-001' }
+      ])
+      expect(collection.updateOne.mock.calls[0][1]).toEqual({
+        $set: { fuelDescription: {} }
+      })
+      expect(collection.updateOne.mock.calls[1][1]).toEqual({
+        $set: { technicalReview: {} }
+      })
+      expect(collection.updateOne.mock.calls[2][1].$set).toEqual(
+        expect.objectContaining({
+          'fuelDescription.text': 'x',
+          'technicalReview.status': 'new',
+          brandName: 'Plain',
+          tags: ['a']
+        })
+      )
+    })
+
     test('returns notFound when no match', async () => {
       collection.updateOne.mockResolvedValue({
         matchedCount: 0
