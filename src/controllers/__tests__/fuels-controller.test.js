@@ -515,7 +515,22 @@ describe('fuels-controller', () => {
           legacy: { applicationId: null, comments: [] },
           technicalReview: { status: 'accepted' },
           hasTestResults: false,
-          testResults: null
+          testResults: null,
+          additionalBrandNames: [],
+          originalFuel: {
+            manufacturer: null,
+            name: null,
+            isChangedOrMixed: null,
+            changes: null
+          },
+          fuelDescription: {
+            appearance: null,
+            weight: null,
+            composition: null,
+            sulphurContent: null
+          },
+          manufacturingProcess: null,
+          hasQualityControlSystem: null
         }
       })
       expect(mockLogger.warn).not.toHaveBeenCalled()
@@ -608,7 +623,10 @@ describe('fuels-controller', () => {
       expect(data).toMatchObject({
         applicationId: '1234-0001',
         isLegacyRecord: true,
-        legacy: { applicationId: 'CAA-EA-00000799', comments: ['Imported'] }
+        legacy: {
+          applicationId: 'CAA-EA-00000799',
+          comments: ['Imported']
+        }
       })
     })
 
@@ -623,7 +641,64 @@ describe('fuels-controller', () => {
       const { data } = await getAdminFuelById(db, 'FUEL-7', mockLogger)
 
       expect(data.applicationId).toBeNull()
-      expect(data.legacy).toEqual({ applicationId: null, comments: [] })
+      expect(data.legacy).toEqual({
+        applicationId: null,
+        comments: []
+      })
+    })
+
+    test('returns the fuel details for a legacy fuel', async () => {
+      findCertified.mockReturnValueOnce([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-8',
+        brandName: 'Welsh Globrite',
+        isLegacyRecord: true,
+        fuelStatus: 'live',
+        fuelDescription: { appearance: 'Pillow-shaped briquettes' },
+        manufacturingProcess: 'Roll-pressing',
+        legacy: { comments: [] }
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-8', mockLogger)
+
+      expect(data.fuelDescription).toEqual({
+        appearance: 'Pillow-shaped briquettes',
+        weight: null,
+        composition: null,
+        sulphurContent: null
+      })
+      expect(data.manufacturingProcess).toBe('Roll-pressing')
+    })
+
+    test('returns rebrander details and splits additional brand names', async () => {
+      findCertified.mockReturnValueOnce([])
+      collection.findOne.mockResolvedValue({
+        id: 'FUEL-9',
+        supplierType: 'Rebrand',
+        fuelStatus: 'pending',
+        additionalBrandNames: 'Cosytherm fuel, Cosytherm smoke-free ,',
+        hasQualityControlSystem: false,
+        originalFuel: {
+          manufacturer: 'Fuels LTD',
+          name: 'FireFuel',
+          isChangedOrMixed: true,
+          changes: 'Turned into hearts'
+        }
+      })
+
+      const { data } = await getAdminFuelById(db, 'FUEL-9', mockLogger)
+
+      expect(data.additionalBrandNames).toEqual([
+        'Cosytherm fuel',
+        'Cosytherm smoke-free'
+      ])
+      expect(data.originalFuel).toEqual({
+        manufacturer: 'Fuels LTD',
+        name: 'FireFuel',
+        isChangedOrMixed: true,
+        changes: 'Turned into hearts'
+      })
+      expect(data.hasQualityControlSystem).toBe(false)
     })
 
     test('reports a hidden fuel as not visible', async () => {
