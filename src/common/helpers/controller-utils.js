@@ -1,3 +1,4 @@
+import { APPLICATIONS_COLLECTION } from '../constants/collections.js'
 /**
 - Common controller utilities and constants
 - Shared across all controller modules
@@ -9,7 +10,6 @@ const APPLIANCE_NOT_FOUND = 'Appliance not found'
 const FUEL_NOT_FOUND = 'Fuel not found'
 const MONGO_ILLEGAL_OPERATION_CODE = 20
 const ID_PATTERN = /^\d{4}-\d+$/
-const APPLICATIONS_COLLECTION = 'Applications'
 const NEWEST_FIRST = { submittedAt: -1, createdAt: -1 }
 
 function ensureLogger(logger) {
@@ -110,6 +110,5 @@ export {
   FUEL_NOT_FOUND,
   MONGO_ILLEGAL_OPERATION_CODE,
   ID_PATTERN,
-  APPLICATIONS_COLLECTION,
   NEWEST_FIRST
 }

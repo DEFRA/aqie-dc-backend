@@ -1,3 +1,4 @@
+import { FUELS_COLLECTION } from '../common/constants/collections.js'
 import Boom from '@hapi/boom'
 import {
   canAcceptFuelReview,
@@ -75,7 +76,7 @@ function validateFuelCheck(check, result, data) {
 async function getFuelReview(db, fuelId, logger) {
   ensureLogger(logger)
   try {
-    const item = await db.collection('Fuels').findOne(
+    const item = await db.collection(FUELS_COLLECTION).findOne(
       { id: fuelId },
       {
         projection: {
@@ -134,7 +135,7 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
     const group = validateFuelCheck(check, result, data)
 
     const item = await db
-      .collection('Fuels')
+      .collection(FUELS_COLLECTION)
       .findOne(
         { id: fuelId },
         { projection: { supplierType: 1, technicalReview: 1, _id: 0 } }
@@ -181,7 +182,7 @@ async function updateFuelReview(db, fuelId, decision, logger) {
   ensureLogger(logger)
   try {
     const item = await db
-      .collection('Fuels')
+      .collection(FUELS_COLLECTION)
       .findOne(
         { id: fuelId },
         { projection: { supplierType: 1, technicalReview: 1, _id: 0 } }

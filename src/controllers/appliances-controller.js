@@ -1,3 +1,4 @@
+import { APPLIANCES_COLLECTION } from '../common/constants/collections.js'
 import {
   generateNextId,
   getFullAddress,
@@ -33,7 +34,7 @@ async function createAppliance(db, item, logger) {
   }
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
 
     const now = new Date()
 
@@ -164,7 +165,7 @@ async function getAllAppliances(
 ) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
     const searchQuery = buildPublicSearchQuery(filters)
     const cursor = collection.find(searchQuery).sort({ createdAt: -1 })
 
@@ -206,7 +207,7 @@ async function getAllAppliances(
 async function getApplianceById(db, id, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
     const item = await collection.findOne({ id, applianceStatus: 'live' })
 
     if (!item) {
@@ -234,7 +235,7 @@ async function getApplianceById(db, id, logger) {
 async function updateAppliance(db, id, updates, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
     const now = new Date()
 
     const result = await collection.updateOne(
@@ -262,7 +263,7 @@ async function updateAppliance(db, id, updates, logger) {
 async function deleteAppliance(db, id, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
     const result = await collection.deleteOne({ id })
 
     if (result.deletedCount === 0) {
@@ -303,7 +304,7 @@ async function getAllAdminAppliances(
     })
 
     return await fetchPaginatedAdminItems(
-      db.collection('Appliances'),
+      db.collection(APPLIANCES_COLLECTION),
       searchQuery,
       {
         page,
@@ -327,7 +328,7 @@ async function getAllAdminAppliances(
 async function getAdminApplianceById(db, id, logger) {
   ensureLogger(logger)
   try {
-    const item = await db.collection('Appliances').findOne(
+    const item = await db.collection(APPLIANCES_COLLECTION).findOne(
       { id },
       {
         projection: {

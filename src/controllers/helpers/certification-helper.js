@@ -1,3 +1,7 @@
+import {
+  APPLIANCES_COLLECTION,
+  FUELS_COLLECTION
+} from '../../common/constants/collections.js'
 import { calculateItemStatus } from '../../common/helpers/item-status.js'
 import { COUNTRY_CERTIFICATION_FIELDS } from '../../common/helpers/certification.js'
 import {
@@ -8,12 +12,12 @@ import {
 // HETAS decides on a government's behalf here, so the history says so.
 const ITEM_CONFIG = {
   appliance: {
-    collectionName: 'Appliances',
+    collectionName: APPLIANCES_COLLECTION,
     label: 'Appliance',
     statusField: 'applianceStatus'
   },
   fuel: {
-    collectionName: 'Fuels',
+    collectionName: FUELS_COLLECTION,
     label: 'Fuel',
     statusField: 'fuelStatus'
   }

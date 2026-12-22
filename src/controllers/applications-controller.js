@@ -1,4 +1,9 @@
 import {
+  APPLIANCES_COLLECTION,
+  APPLICATIONS_COLLECTION,
+  FUELS_COLLECTION
+} from '../common/constants/collections.js'
+import {
   generateNextId,
   getFullAddress
 } from '../common/helpers/data-transformer.js'
@@ -19,7 +24,6 @@ import {
   APPLICATION_NOT_FOUND,
   MONGO_ILLEGAL_OPERATION_CODE,
   ID_PATTERN,
-  APPLICATIONS_COLLECTION,
   NEWEST_FIRST,
   notFoundResult
 } from '../common/helpers/controller-utils.js'
@@ -218,7 +222,7 @@ async function getAllApplications(db, _options, logger) {
 
 async function findLegacyReference(db, applicationId) {
   const legacyAppliance = await db
-    .collection('Appliances')
+    .collection(APPLIANCES_COLLECTION)
     .findOne({ 'legacy.applicationId': applicationId })
 
   if (!legacyAppliance) {
@@ -370,11 +374,11 @@ async function countApplicationsByStatus(db) {
 async function countRecords(db) {
   const completeAppIds = await getCompleteApplicationIds(db)
   const filter = { applicationId: { $in: completeAppIds } }
-  const appliancesCollection = db.collection('Appliances')
+  const appliancesCollection = db.collection(APPLIANCES_COLLECTION)
 
   const [appliances, fuels, legacyAppliances] = await Promise.all([
     appliancesCollection.countDocuments(filter),
-    db.collection('Fuels').countDocuments(filter),
+    db.collection(FUELS_COLLECTION).countDocuments(filter),
     appliancesCollection.countDocuments({ isLegacyRecord: true })
   ])
 
@@ -406,7 +410,7 @@ async function getAllApplicationsWithAppliances(db, logger) {
   try {
     const [applications, allAppliances] = await Promise.all([
       db.collection(APPLICATIONS_COLLECTION).find({}).toArray(),
-      db.collection('Appliances').find({}).toArray()
+      db.collection(APPLIANCES_COLLECTION).find({}).toArray()
     ])
 
     const combinedData = applications.map((app) => {

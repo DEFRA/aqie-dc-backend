@@ -1,3 +1,4 @@
+import { APPLIANCES_COLLECTION } from '../common/constants/collections.js'
 import Boom from '@hapi/boom'
 import {
   canAcceptReview,
@@ -85,7 +86,7 @@ function validateTechnicalReviewCheck(check, result, data) {
 async function getApplianceReview(db, id, logger) {
   ensureLogger(logger)
   try {
-    const item = await db.collection('Appliances').findOne(
+    const item = await db.collection(APPLIANCES_COLLECTION).findOne(
       { id },
       {
         projection: {
@@ -138,7 +139,7 @@ async function recordApplianceCheck(db, id, check, result, logger, data) {
     const group = validateTechnicalReviewCheck(check, result, data)
 
     const item = await db
-      .collection('Appliances')
+      .collection(APPLIANCES_COLLECTION)
       .findOne({ id }, { projection: { technicalReview: 1, _id: 0 } })
 
     if (!item) {
@@ -179,7 +180,7 @@ async function updateApplianceReview(db, id, decision, logger) {
   ensureLogger(logger)
   try {
     const item = await db
-      .collection('Appliances')
+      .collection(APPLIANCES_COLLECTION)
       .findOne({ id }, { projection: { technicalReview: 1, _id: 0 } })
 
     if (!item) {

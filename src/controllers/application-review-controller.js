@@ -1,3 +1,4 @@
+import { APPLICATIONS_COLLECTION } from '../common/constants/collections.js'
 /**
  * Application Review Controller
  * Business logic for application status transitions (start / complete)
@@ -21,7 +22,6 @@ import { calculateItemStatus } from '../common/helpers/item-status.js'
 import {
   ensureLogger,
   APPLICATION_NOT_FOUND,
-  APPLICATIONS_COLLECTION,
   notFoundResult
 } from '../common/helpers/controller-utils.js'
 

@@ -1,3 +1,4 @@
+import { FUELS_COLLECTION } from '../common/constants/collections.js'
 import {
   generateNextId,
   getFullAddress,
@@ -36,7 +37,7 @@ async function createFuel(db, item, logger) {
   }
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
 
     const now = new Date()
 
@@ -107,7 +108,7 @@ function mapFuelSummary(item) {
 async function getAllFuels(db, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
 
     // Visibility is derived from review and certification outcomes when a
     // fuel's status is calculated, so it is the only condition needed here.
@@ -141,15 +142,19 @@ async function getAdminFuels(
       statusField: 'fuelStatus'
     })
 
-    return await fetchPaginatedAdminItems(db.collection('Fuels'), searchQuery, {
-      page,
-      limit,
-      mapItem: (item) => ({
-        id: item.id || '',
-        brandName: item.brandName || '',
-        status: item.fuelStatus || 'pending'
-      })
-    })
+    return await fetchPaginatedAdminItems(
+      db.collection(FUELS_COLLECTION),
+      searchQuery,
+      {
+        page,
+        limit,
+        mapItem: (item) => ({
+          id: item.id || '',
+          brandName: item.brandName || '',
+          status: item.fuelStatus || 'pending'
+        })
+      }
+    )
   } catch (error) {
     logger.error(error, 'Failed to fetch admin fuels')
     throw error
@@ -162,7 +167,7 @@ async function getAdminFuels(
 async function getFuelById(db, fuelId, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
     const item = await collection.findOne({ id: fuelId })
 
     if (!item) {
@@ -185,7 +190,7 @@ async function getFuelById(db, fuelId, logger) {
 async function updateFuel(db, fuelId, updates, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
     const now = new Date()
     // PATCH validation skips schema defaults, so derive the flag here.
     const changes =
@@ -228,7 +233,7 @@ async function updateFuel(db, fuelId, updates, logger) {
 async function deleteFuel(db, fuelId, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
     const result = await collection.deleteOne({ id: fuelId })
     if (result.deletedCount === 0) {
       return { notFound: true }
@@ -272,7 +277,7 @@ function getLegacyFuelDetails(item) {
 async function getAdminFuelById(db, id, logger) {
   ensureLogger(logger)
   try {
-    const item = await db.collection('Fuels').findOne(
+    const item = await db.collection(FUELS_COLLECTION).findOne(
       { id },
       {
         projection: {
