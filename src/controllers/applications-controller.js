@@ -412,6 +412,19 @@ async function getCounts(db, logger) {
   }
 }
 
+function groupByApplicationId(items) {
+  const groups = new Map()
+  for (const item of items) {
+    const group = groups.get(item.applicationId)
+    if (group) {
+      group.push(item)
+    } else {
+      groups.set(item.applicationId, [item])
+    }
+  }
+  return groups
+}
+
 async function getAllApplicationsWithAppliances(db, logger) {
   ensureLogger(logger)
   try {
@@ -420,14 +433,11 @@ async function getAllApplicationsWithAppliances(db, logger) {
       db.collection(APPLIANCES_COLLECTION).find({}).toArray()
     ])
 
-    const combinedData = applications.map((app) => {
-      return {
-        ...app,
-        linkedItems: allAppliances.filter(
-          (appliance) => appliance.applicationId === app.id
-        )
-      }
-    })
+    const appliancesByApplication = groupByApplicationId(allAppliances)
+    const combinedData = applications.map((app) => ({
+      ...app,
+      linkedItems: appliancesByApplication.get(app.id) ?? []
+    }))
 
     logger.info(
       `Retrieved ${combinedData.length} applications with nested appliances`
@@ -461,11 +471,11 @@ function fetchItemNames(db, { collectionName, nameField }, applicationIds) {
 }
 
 function groupByStatus(applications, items, nameField, logger) {
-  const statusToKey = STATUS_TO_COUNT_KEY
+  const itemsByApplication = groupByApplicationId(items)
   const grouped = { new: [], inProgress: [] }
 
   for (const app of applications) {
-    const key = statusToKey[app.status]
+    const key = STATUS_TO_COUNT_KEY[app.status]
     if (!key) {
       logger.warn(`Unknown application status: ${app.status}`)
       continue
@@ -476,9 +486,10 @@ function groupByStatus(applications, items, nameField, logger) {
       type: app.type,
       status: app.status,
       submittedAt: app.submittedAt,
-      items: items
-        .filter((item) => item.applicationId === app.id)
-        .map((item) => ({ id: item.id, name: item[nameField] })),
+      items: (itemsByApplication.get(app.id) ?? []).map((item) => ({
+        id: item.id,
+        name: item[nameField]
+      })),
       reviewedBy: app.reviewedBy
     })
   }
