@@ -1,11 +1,11 @@
+import { STATUS_TO_COUNT_KEY } from './applications-counts.js'
 import {
   APPLICATION_STATUS,
   REVIEW_STATUS
 } from '../common/constants/statuses.js'
 import {
   APPLIANCES_COLLECTION,
-  APPLICATIONS_COLLECTION,
-  FUELS_COLLECTION
+  APPLICATIONS_COLLECTION
 } from '../common/constants/collections.js'
 import {
   generateNextId,
@@ -24,7 +24,6 @@ import {
 } from '../common/helpers/application-type.js'
 import {
   ensureLogger,
-  getCompleteApplicationIds,
   APPLICATION_NOT_FOUND,
   MONGO_ILLEGAL_OPERATION_CODE,
   ID_PATTERN,
@@ -342,76 +341,6 @@ async function searchApplications(db, { query, page = 1, limit = 20 }, logger) {
   }
 }
 
-const STATUS_TO_COUNT_KEY = {
-  [APPLICATION_STATUS.NEW]: 'new',
-  [APPLICATION_STATUS.IN_PROGRESS]: 'inProgress'
-}
-
-async function countApplicationsByStatus(db) {
-  const counts = {
-    appliance: { new: 0, inProgress: 0, records: 0 },
-    fuel: { new: 0, inProgress: 0, records: 0 }
-  }
-
-  const rows = await db
-    .collection(APPLICATIONS_COLLECTION)
-    .aggregate([
-      {
-        $group: {
-          _id: { type: '$type', status: '$status' },
-          count: { $sum: 1 }
-        }
-      }
-    ])
-    .toArray()
-
-  for (const {
-    _id: { type, status },
-    count
-  } of rows) {
-    const key = STATUS_TO_COUNT_KEY[status]
-    if (counts[type] && key) {
-      counts[type][key] = count
-    }
-  }
-
-  return counts
-}
-
-async function countRecords(db) {
-  const completeAppIds = await getCompleteApplicationIds(db)
-  const filter = { applicationId: { $in: completeAppIds } }
-  const appliancesCollection = db.collection(APPLIANCES_COLLECTION)
-
-  const [appliances, fuels, legacyAppliances] = await Promise.all([
-    appliancesCollection.countDocuments(filter),
-    db.collection(FUELS_COLLECTION).countDocuments(filter),
-    appliancesCollection.countDocuments({ isLegacyRecord: true })
-  ])
-
-  return { appliance: appliances + legacyAppliances, fuel: fuels }
-}
-
-async function getCounts(db, logger) {
-  ensureLogger(logger)
-  try {
-    const applicationCounts = await countApplicationsByStatus(db)
-    const records = await countRecords(db)
-
-    applicationCounts.appliance.records = records.appliance
-    applicationCounts.fuel.records = records.fuel
-
-    return {
-      success: true,
-      message: 'Application counts retrieved successfully',
-      data: applicationCounts
-    }
-  } catch (error) {
-    logger.error(error, 'Failed to fetch counts')
-    throw error
-  }
-}
-
 function groupByApplicationId(items) {
   const groups = new Map()
   for (const item of items) {
@@ -533,73 +462,8 @@ async function getApplicationsSummaryByStatus(
   }
 }
 
-const COMPANY_PROJECTION = {
-  companyName: 1,
-  companyFullAddress: 1,
-  companyAddress: 1,
-  companyContact: 1,
-  responsiblePerson: 1,
-  hasCustomerComplaintsSystem: 1,
-  fuelBagging: 1,
-  supplierType: 1
-}
-
-function fetchLinkedSummary(db, { collectionName, nameField }, applicationId) {
-  const items = db.collection(collectionName)
-  return Promise.all([
-    items.findOne({ applicationId }, { projection: COMPANY_PROJECTION }),
-    items
-      .find(
-        { applicationId },
-        { projection: { id: 1, [nameField]: 1, technicalReview: 1 } }
-      )
-      .toArray()
-  ])
-}
-
-function buildSummary(application, companyDetails, linkedItems, type) {
-  return {
-    id: application.id,
-    companyName: companyDetails?.companyName,
-    fullAddress: getFullAddress(companyDetails),
-    companyContact: companyDetails?.companyContact,
-    ...(type === 'fuel' && {
-      responsiblePerson: companyDetails?.responsiblePerson,
-      hasCustomerComplaintsSystem: companyDetails?.hasCustomerComplaintsSystem,
-      fuelBagging: companyDetails?.fuelBagging,
-      supplierType: companyDetails?.supplierType
-    }),
-    linkedItems
-  }
-}
-
-async function getApplicationSummaryById(db, applicationId, type, logger) {
-  ensureLogger(logger)
-  try {
-    const details = validateApplicationType(type, logger)
-    if (!details) {
-      return unknownTypeResponse(type)
-    }
-
-    const [application, [companyDetails, linkedItems]] = await Promise.all([
-      findApplication(db, applicationId, type),
-      fetchLinkedSummary(db, details, applicationId)
-    ])
-
-    if (!application) {
-      return notFoundResult(APPLICATION_NOT_FOUND)
-    }
-
-    return {
-      success: true,
-      message: 'Application summary retrieved successfully',
-      data: buildSummary(application, companyDetails, linkedItems, type)
-    }
-  } catch (error) {
-    logger.error(error, 'Failed to fetch application summary')
-    throw error
-  }
-}
+export { getCounts } from './applications-counts.js'
+export { getApplicationSummaryById } from './application-summary.js'
 
 export {
   createApplication,
@@ -607,8 +471,6 @@ export {
   getAllApplications,
   getApplicationById,
   searchApplications,
-  getCounts,
   getAllApplicationsWithAppliances,
-  getApplicationsSummaryByStatus,
-  getApplicationSummaryById
+  getApplicationsSummaryByStatus
 }
