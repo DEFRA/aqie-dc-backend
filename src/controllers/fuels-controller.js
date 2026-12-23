@@ -268,6 +268,45 @@ function getLegacyFuelDetails(item) {
   }
 }
 
+// Stored as a comma-separated string; tolerate an array too.
+const toBrandNameList = (value) =>
+  (Array.isArray(value) ? value : String(value ?? '').split(','))
+    .map((name) => String(name).trim())
+    .filter(Boolean)
+
+function getOriginalFuel(item) {
+  const {
+    manufacturer = null,
+    name = null,
+    isChangedOrMixed = null,
+    changes = null
+  } = item.originalFuel ?? {}
+
+  return { manufacturer, name, isChangedOrMixed, changes }
+}
+
+function getFuelDescription(item) {
+  const {
+    appearance = null,
+    weight = null,
+    composition = null,
+    sulphurContent = null
+  } = item.fuelDescription ?? {}
+
+  return { appearance, weight, composition, sulphurContent }
+}
+
+// Always returns every field (null when missing, [] for no names) so the frontend only maps labels.
+function getFuelDetailsFields(item) {
+  return {
+    additionalBrandNames: toBrandNameList(item.additionalBrandNames),
+    originalFuel: getOriginalFuel(item),
+    fuelDescription: getFuelDescription(item),
+    manufacturingProcess: item.manufacturingProcess ?? null,
+    hasQualityControlSystem: item.hasQualityControlSystem ?? null
+  }
+}
+
 /**
  * Admin: get a single fuel record for the admin frontend.
  * The response is fully normalised so the frontend only maps values to labels.
@@ -293,7 +332,12 @@ async function getAdminFuelById(db, id, logger) {
           nIrelandCertification: 1,
           fuelStatus: 1,
           technicalReview: 1,
-          testResults: 1
+          testResults: 1,
+          additionalBrandNames: 1,
+          originalFuel: 1,
+          fuelDescription: 1,
+          manufacturingProcess: 1,
+          hasQualityControlSystem: 1
         }
       }
     )
@@ -322,6 +366,7 @@ async function getAdminFuelById(db, id, logger) {
         name: item.brandName ?? '',
         applicationId: item.applicationId ?? null,
         ...getLegacyFuelDetails(item),
+        ...getFuelDetailsFields(item),
         supplierType: item.supplierType ?? null,
         status: item.fuelStatus,
         certifications: mapCertifications(item),
