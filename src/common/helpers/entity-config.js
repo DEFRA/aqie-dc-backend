@@ -1,3 +1,7 @@
+import {
+  APPLIANCES_COLLECTION,
+  FUELS_COLLECTION
+} from '../constants/collections.js'
 /**
  * Entity Configuration
  * Excel -> DB mapping for every importable entity.
@@ -839,7 +843,7 @@ const buildFuelActions = (row, fuel) => buildItemActions(row, fuel, 'fuel')
 
 export const ENTITY_CONFIG = {
   [ENTITY_TYPES.APPLIANCES]: {
-    collectionName: 'Appliances',
+    collectionName: APPLIANCES_COLLECTION,
     defaultSheetName: 'Appliances',
     uniqueKey: 'id',
     // The importer assigns id in sheet order, continuing the sequence from the last existing id
@@ -850,7 +854,7 @@ export const ENTITY_CONFIG = {
     buildActions: buildApplianceActions
   },
   [ENTITY_TYPES.FUELS]: {
-    collectionName: 'Fuels',
+    collectionName: FUELS_COLLECTION,
     defaultSheetName: 'Fuels',
     uniqueKey: 'id',
     // For fuels: extract numeric part from Excel fuel ID, subtract 1, then generateNextId increments it back

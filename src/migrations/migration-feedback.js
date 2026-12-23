@@ -9,7 +9,7 @@
  * Message wording is asserted by tests in common/helpers/entity-config.test.js.
  */
 
-import { applianceSchema } from '../common/schemas/item-schema.js'
+import { applianceSchema } from '../common/schemas/appliance-schema.js'
 
 // ---- Issue tracking (summary printed at the end of the run) ----
 

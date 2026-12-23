@@ -1,3 +1,5 @@
-export * from './item-schema.js'
+export * from './appliance-schema.js'
+export * from './fuel-schema.js'
+export * from './country-certification-schema.js'
 export * from './application-schema.js'
 export * from './action-schema.js'

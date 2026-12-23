@@ -1,3 +1,5 @@
+import { REVIEW_STATUS } from '../common/constants/statuses.js'
+import { FUELS_COLLECTION } from '../common/constants/collections.js'
 import Boom from '@hapi/boom'
 import {
   canAcceptFuelReview,
@@ -5,11 +7,16 @@ import {
   getFuelOutstandingChecks,
   isFuelCheckRequired
 } from '../common/helpers/review-status.js'
+import {
+  buildCheckUpdatePayload,
+  requireBoolean
+} from '../common/helpers/review-checks.js'
 import { calculateItemStatus } from '../common/helpers/item-status.js'
 import { getFullAddress } from '../common/helpers/data-transformer.js'
 import { updateFuel } from './fuels-controller.js'
 import {
   ensureLogger,
+  notFoundResult,
   FUEL_NOT_FOUND
 } from '../common/helpers/controller-utils.js'
 
@@ -17,20 +24,6 @@ import {
  * Fuel Review Controller
  * Business logic for the technical review of a fuel
  */
-
-const notFoundResult = () => ({
-  success: false,
-  message: FUEL_NOT_FOUND,
-  notFound: true
-})
-
-function requireBoolean(check, result) {
-  if (typeof result !== 'boolean') {
-    throw Boom.badRequest(
-      `${check} result must be true (passed) or false (failed)`
-    )
-  }
-}
 
 const isValidMeasurement = (value) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -77,15 +70,29 @@ function validateFuelCheck(check, result, data) {
   return group
 }
 
-function buildCheckUpdatePayload(group, check, result, data) {
-  if (!data) {
-    return { technicalReview: { [group]: { [check]: result } } }
-  }
+const FUEL_REVIEW_STATE_PROJECTION = {
+  supplierType: 1,
+  technicalReview: 1,
+  _id: 0
+}
 
-  return {
-    ...data,
-    technicalReview: { [group]: { [check]: result } }
-  }
+const FUEL_REVIEW_PROJECTION = {
+  id: 1,
+  applicationId: 1,
+  brandName: 1,
+  additionalBrandNames: 1,
+  hasAdditionalBrandNames: 1,
+  companyAddress: 1,
+  companyFullAddress: 1,
+  supplierType: 1,
+  fuelBagging: 1,
+  fuelDescription: 1,
+  manufacturingProcess: 1,
+  hasQualityControlSystem: 1,
+  originalFuel: 1,
+  testResults: 1,
+  technicalReview: 1,
+  _id: 0
 }
 
 /**
@@ -95,32 +102,15 @@ function buildCheckUpdatePayload(group, check, result, data) {
 async function getFuelReview(db, fuelId, logger) {
   ensureLogger(logger)
   try {
-    const item = await db.collection('Fuels').findOne(
+    const item = await db.collection(FUELS_COLLECTION).findOne(
       { id: fuelId },
       {
-        projection: {
-          id: 1,
-          applicationId: 1,
-          brandName: 1,
-          additionalBrandNames: 1,
-          hasAdditionalBrandNames: 1,
-          companyAddress: 1,
-          companyFullAddress: 1,
-          supplierType: 1,
-          fuelBagging: 1,
-          fuelDescription: 1,
-          manufacturingProcess: 1,
-          hasQualityControlSystem: 1,
-          originalFuel: 1,
-          testResults: 1,
-          technicalReview: 1,
-          _id: 0
-        }
+        projection: FUEL_REVIEW_PROJECTION
       }
     )
 
     if (!item) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     const { brandName, companyAddress, companyFullAddress, ...rest } = item
@@ -154,14 +144,11 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
     const group = validateFuelCheck(check, result, data)
 
     const item = await db
-      .collection('Fuels')
-      .findOne(
-        { id: fuelId },
-        { projection: { supplierType: 1, technicalReview: 1, _id: 0 } }
-      )
+      .collection(FUELS_COLLECTION)
+      .findOne({ id: fuelId }, { projection: FUEL_REVIEW_STATE_PROJECTION })
 
     if (!item) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     if (!isFuelCheckRequired(check, item.supplierType)) {
@@ -170,18 +157,18 @@ async function recordFuelCheck(db, fuelId, check, result, logger, data) {
       )
     }
 
-    const updates = buildCheckUpdatePayload(group, check, result, data)
-
-    // Any edit puts the review back in progress, including after a final decision, so a new decision is needed.
-    // Records saved with validation warnings may have no status stored.
-    if (item.technicalReview?.status !== 'in_review') {
-      updates.technicalReview.status = 'in_review'
-    }
+    const updates = buildCheckUpdatePayload(
+      group,
+      check,
+      result,
+      data,
+      item.technicalReview?.status
+    )
 
     const updated = await updateFuel(db, fuelId, updates, logger)
 
     if (updated.notFound) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     logger.info(`Fuel check ${check} recorded as ${result}: ${fuelId}`)
@@ -201,21 +188,18 @@ async function updateFuelReview(db, fuelId, decision, logger) {
   ensureLogger(logger)
   try {
     const item = await db
-      .collection('Fuels')
-      .findOne(
-        { id: fuelId },
-        { projection: { supplierType: 1, technicalReview: 1, _id: 0 } }
-      )
+      .collection(FUELS_COLLECTION)
+      .findOne({ id: fuelId }, { projection: FUEL_REVIEW_STATE_PROJECTION })
 
     if (!item) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     const { status, reviewedBy } = decision
     const { supplierType, technicalReview } = item
 
     if (
-      status === 'accepted' &&
+      status === REVIEW_STATUS.ACCEPTED &&
       !canAcceptFuelReview(technicalReview, supplierType)
     ) {
       return {
@@ -241,7 +225,7 @@ async function updateFuelReview(db, fuelId, decision, logger) {
     )
 
     if (result.notFound) {
-      return notFoundResult()
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     await calculateItemStatus(db, 'fuel', fuelId)

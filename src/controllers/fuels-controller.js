@@ -1,3 +1,5 @@
+import { ITEM_STATUS } from '../common/constants/statuses.js'
+import { FUELS_COLLECTION } from '../common/constants/collections.js'
 import {
   generateNextId,
   getFullAddress,
@@ -15,7 +17,8 @@ import {
   buildAdminSearchQuery,
   fetchPaginatedAdminItems,
   FUEL_NOT_FOUND,
-  ID_PATTERN
+  ID_PATTERN,
+  notFoundResult
 } from '../common/helpers/controller-utils.js'
 
 /**
@@ -35,7 +38,7 @@ async function createFuel(db, item, logger) {
   }
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
 
     const now = new Date()
 
@@ -106,7 +109,7 @@ function mapFuelSummary(item) {
 async function getAllFuels(db, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
 
     // Visibility is derived from review and certification outcomes when a
     // fuel's status is calculated, so it is the only condition needed here.
@@ -114,7 +117,7 @@ async function getAllFuels(db, logger) {
 
     return {
       success: true,
-      data: fuels.map((item) => mapFuelSummary(item))
+      data: fuels.map(mapFuelSummary)
     }
   } catch (error) {
     logger.error(error, 'Failed to fetch fuels')
@@ -140,15 +143,19 @@ async function getAdminFuels(
       statusField: 'fuelStatus'
     })
 
-    return await fetchPaginatedAdminItems(db.collection('Fuels'), searchQuery, {
-      page,
-      limit,
-      mapItem: (item) => ({
-        id: item.id || '',
-        brandName: item.brandName || '',
-        status: item.fuelStatus || 'pending'
-      })
-    })
+    return await fetchPaginatedAdminItems(
+      db.collection(FUELS_COLLECTION),
+      searchQuery,
+      {
+        page,
+        limit,
+        mapItem: (item) => ({
+          id: item.id || '',
+          brandName: item.brandName || '',
+          status: item.fuelStatus || ITEM_STATUS.PENDING
+        })
+      }
+    )
   } catch (error) {
     logger.error(error, 'Failed to fetch admin fuels')
     throw error
@@ -161,15 +168,11 @@ async function getAdminFuels(
 async function getFuelById(db, fuelId, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
     const item = await collection.findOne({ id: fuelId })
 
     if (!item) {
-      return {
-        success: false,
-        message: FUEL_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     return {
@@ -182,40 +185,51 @@ async function getFuelById(db, fuelId, logger) {
   }
 }
 
+// PATCH validation skips schema defaults, so derive the flag here.
+function withDerivedFlags(updates) {
+  if (
+    !('additionalBrandNames' in updates) ||
+    'hasAdditionalBrandNames' in updates
+  ) {
+    return updates
+  }
+  return {
+    ...updates,
+    hasAdditionalBrandNames: Boolean(updates.additionalBrandNames?.trim())
+  }
+}
+
+const isPlainObjectValue = (value) =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+
+// Dotted $set cannot create sub-fields inside a stored null (e.g. fuelDescription on a rebrand).
+async function initialiseNullObjects(collection, fuelId, changes) {
+  for (const [key, value] of Object.entries(changes)) {
+    if (isPlainObjectValue(value)) {
+      await collection.updateOne(
+        { id: fuelId, [key]: null },
+        { $set: { [key]: {} } }
+      )
+    }
+  }
+}
+
 /**
 - Update a fuel
  */
 async function updateFuel(db, fuelId, updates, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
     const now = new Date()
-    // PATCH validation skips schema defaults, so derive the flag here.
-    const changes =
-      'additionalBrandNames' in updates &&
-      !('hasAdditionalBrandNames' in updates)
-        ? {
-            ...updates,
-            hasAdditionalBrandNames: Boolean(
-              updates.additionalBrandNames?.trim()
-            )
-          }
-        : updates
-    // Dotted $set cannot create sub-fields inside a stored null (e.g. fuelDescription on a rebrand).
-    for (const [key, value] of Object.entries(changes)) {
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        await collection.updateOne(
-          { id: fuelId, [key]: null },
-          { $set: { [key]: {} } }
-        )
-      }
-    }
+    const changes = withDerivedFlags(updates)
+    await initialiseNullObjects(collection, fuelId, changes)
     const result = await collection.updateOne(
       { id: fuelId },
       { $set: { ...toDotted(changes), updatedAt: now } }
     )
     if (result.matchedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
     const updated = await collection.findOne({ id: fuelId })
     return { updated }
@@ -231,10 +245,10 @@ async function updateFuel(db, fuelId, updates, logger) {
 async function deleteFuel(db, fuelId, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Fuels')
+    const collection = db.collection(FUELS_COLLECTION)
     const result = await collection.deleteOne({ id: fuelId })
     if (result.deletedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
     return { deleted: true }
   } catch (error) {
@@ -266,6 +280,29 @@ function getLegacyFuelDetails(item) {
       comments: Array.isArray(legacy.comments) ? legacy.comments : []
     }
   }
+}
+
+const ADMIN_FUEL_PROJECTION = {
+  _id: 0,
+  id: 1,
+  brandName: 1,
+  applicationId: 1,
+  supplierType: 1,
+  isLegacyRecord: 1,
+  legacy: 1,
+  isVisibleToPublic: 1,
+  englandCertification: 1,
+  scotlandCertification: 1,
+  walesCertification: 1,
+  nIrelandCertification: 1,
+  fuelStatus: 1,
+  technicalReview: 1,
+  testResults: 1,
+  additionalBrandNames: 1,
+  originalFuel: 1,
+  fuelDescription: 1,
+  manufacturingProcess: 1,
+  hasQualityControlSystem: 1
 }
 
 // Stored as a comma-separated string; tolerate an array too.
@@ -314,36 +351,15 @@ function getFuelDetailsFields(item) {
 async function getAdminFuelById(db, id, logger) {
   ensureLogger(logger)
   try {
-    const item = await db.collection('Fuels').findOne(
+    const item = await db.collection(FUELS_COLLECTION).findOne(
       { id },
       {
-        projection: {
-          _id: 0,
-          id: 1,
-          brandName: 1,
-          applicationId: 1,
-          supplierType: 1,
-          isLegacyRecord: 1,
-          legacy: 1,
-          isVisibleToPublic: 1,
-          englandCertification: 1,
-          scotlandCertification: 1,
-          walesCertification: 1,
-          nIrelandCertification: 1,
-          fuelStatus: 1,
-          technicalReview: 1,
-          testResults: 1,
-          additionalBrandNames: 1,
-          originalFuel: 1,
-          fuelDescription: 1,
-          manufacturingProcess: 1,
-          hasQualityControlSystem: 1
-        }
+        projection: ADMIN_FUEL_PROJECTION
       }
     )
 
     if (!item) {
-      return { success: false, message: FUEL_NOT_FOUND, notFound: true }
+      return notFoundResult(FUEL_NOT_FOUND)
     }
 
     // Writes default fuelStatus to 'pending', so a missing value signals bad data.

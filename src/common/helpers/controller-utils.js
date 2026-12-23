@@ -1,3 +1,5 @@
+import { APPLICATION_STATUS } from '../constants/statuses.js'
+import { APPLICATIONS_COLLECTION } from '../constants/collections.js'
 /**
 - Common controller utilities and constants
 - Shared across all controller modules
@@ -9,6 +11,7 @@ const APPLIANCE_NOT_FOUND = 'Appliance not found'
 const FUEL_NOT_FOUND = 'Fuel not found'
 const MONGO_ILLEGAL_OPERATION_CODE = 20
 const ID_PATTERN = /^\d{4}-\d+$/
+const NEWEST_FIRST = { submittedAt: -1, createdAt: -1 }
 
 function ensureLogger(logger) {
   if (!logger) {
@@ -16,10 +19,14 @@ function ensureLogger(logger) {
   }
 }
 
+function notFoundResult(message) {
+  return { success: false, message, notFound: true }
+}
+
 async function getCompleteApplicationIds(db) {
   const completeApplications = await db
-    .collection('Applications')
-    .find({ status: 'complete' })
+    .collection(APPLICATIONS_COLLECTION)
+    .find({ status: APPLICATION_STATUS.COMPLETE })
     .project({ id: 1, _id: 0 })
     .toArray()
 
@@ -93,6 +100,7 @@ async function fetchPaginatedAdminItems(
 
 export {
   ensureLogger,
+  notFoundResult,
   escapeRegex,
   getCompleteApplicationIds,
   buildAdminSearchQuery,
@@ -102,5 +110,6 @@ export {
   APPLIANCE_NOT_FOUND,
   FUEL_NOT_FOUND,
   MONGO_ILLEGAL_OPERATION_CODE,
-  ID_PATTERN
+  ID_PATTERN,
+  NEWEST_FIRST
 }

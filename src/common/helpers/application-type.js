@@ -1,9 +1,15 @@
+import {
+  APPLIANCES_COLLECTION,
+  FUELS_COLLECTION
+} from '../constants/collections.js'
+import { notFoundResult } from './controller-utils.js'
+
 // Maps an application's `type` field to its linked items (appliances or fuels) collection name.
 // Single source of truth so read and write paths can't drift on unknown/missing types.
 
 const TYPE_TO_COLLECTION = {
-  appliance: 'Appliances',
-  fuel: 'Fuels'
+  appliance: APPLIANCES_COLLECTION,
+  fuel: FUELS_COLLECTION
 }
 
 // Maps an application's `type` field to the field on its linked items that holds the display name.
@@ -41,4 +47,8 @@ export function validateApplicationType(type, logger) {
   }
 
   return { collectionName, nameField }
+}
+
+export function unknownTypeResponse(type) {
+  return notFoundResult(`Unknown application type: ${type}`)
 }

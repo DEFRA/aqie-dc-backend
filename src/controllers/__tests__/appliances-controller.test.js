@@ -462,7 +462,11 @@ describe('appliances-controller', () => {
 
       const result = await updateAppliance(db, 'APP-001', {}, mockLogger)
 
-      expect(result.notFound).toBe(true)
+      expect(result).toEqual({
+        success: false,
+        message: 'Appliance not found',
+        notFound: true
+      })
     })
   })
 
@@ -484,7 +488,11 @@ describe('appliances-controller', () => {
 
       const result = await deleteAppliance(db, 'APP-001', mockLogger)
 
-      expect(result.notFound).toBe(true)
+      expect(result).toEqual({
+        success: false,
+        message: 'Appliance not found',
+        notFound: true
+      })
     })
   })
 

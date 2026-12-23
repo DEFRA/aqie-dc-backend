@@ -43,108 +43,114 @@ import { config } from '../config.js'
 import { getAdminFuels } from '../routes/fuels/get-all-admin-fuels.js'
 import { getActionHistory } from '../routes/admin/get-action-history.js'
 
+const registerBaseRoutes = (server) => {
+  server.route([health].concat(example))
+
+  server.route([
+    {
+      method: 'POST',
+      path: '/admin/import/initiate',
+      ...initiateImportController
+    },
+    {
+      method: 'GET',
+      path: '/admin/import/status',
+      ...checkUploadStatusController
+    }
+  ])
+}
+
+// This route does NOT include the service name prefix
+// The gateway strips /aqie-dc-backend before routing to this service
+const registerUploadProxy = (server) => {
+  server.route({
+    method: 'POST',
+    path: '/upload-and-scan/{uploadId}',
+    options: {
+      auth: false,
+      payload: {
+        output: 'stream',
+        parse: false,
+        maxBytes: config.get('cdpUploader.maxFileSize')
+      }
+    },
+    handler: {
+      proxy: {
+        mapUri: (request) => {
+          const { uploadId } = request.params
+          const cdpUploaderUrl = config.get('cdpUploader.url')
+          return {
+            uri: `${cdpUploaderUrl}/upload-and-scan/${uploadId}`
+          }
+        },
+        passThrough: true,
+        xforward: true
+      }
+    }
+  })
+}
+
+const registerApplicationRoutes = (server) => {
+  server.route([
+    createApplication,
+    completeApplication,
+    startApplication,
+    getAllApplications,
+    getCounts,
+    getApplicationsSummaryByStatus,
+    getApplicationSummary,
+    searchApplications, // Must come before getApplicationById to avoid route conflict
+    getApplicationById
+  ])
+}
+
+const registerApplianceRoutes = (server) => {
+  server.route([
+    createAppliance,
+    getAllAppliances,
+    getAllAdminAppliances,
+    getAdminApplianceById,
+    getApplianceReview,
+    getApplianceById,
+    recordApplianceCheck,
+    updateApplianceReview,
+    updateApplianceVisibility,
+    updateAppliance,
+    updateCertificationStatus,
+    deleteAppliance,
+    getApplianceTypes
+  ])
+}
+
+const registerFuelRoutes = (server) => {
+  server.route([
+    createFuel,
+    getAllFuels,
+    getAdminFuels,
+    updateFuel,
+    deleteFuel,
+    getAdminFuelById,
+    getFuelReview,
+    updateFuelReview,
+    recordFuelCheck,
+    getFuelById,
+    updateFuelCertificationStatus,
+    updateFuelVisibility
+  ])
+}
+
 const router = {
   plugin: {
     name: 'router',
     register: async (server, _options) => {
-      // Register @hapi/inert for static file serving
       await server.register(Inert)
-
-      // Register @hapi/h2o2 for proxying
       await server.register(H2o2)
 
-      // Health check, example, routes
-      const baseRoutes = [health].concat(example)
-      server.route(baseRoutes)
-
-      // Admin import routes
-      server.route([
-        {
-          method: 'POST',
-          path: '/admin/import/initiate',
-          ...initiateImportController
-        },
-        {
-          method: 'GET',
-          path: '/admin/import/status',
-          ...checkUploadStatusController
-        }
-      ])
-
-      // Proxy route for CDP Uploader upload endpoint
-      // Note: This route does NOT include the service name prefix
-      // The gateway strips /aqie-dc-backend before routing to this service
-      server.route({
-        method: 'POST',
-        path: '/upload-and-scan/{uploadId}',
-        options: {
-          auth: false,
-          payload: {
-            output: 'stream',
-            parse: false,
-            maxBytes: config.get('cdpUploader.maxFileSize')
-          }
-        },
-        handler: {
-          proxy: {
-            mapUri: (request) => {
-              const { uploadId } = request.params
-              const cdpUploaderUrl = config.get('cdpUploader.url')
-              return {
-                uri: `${cdpUploaderUrl}/upload-and-scan/${uploadId}`
-              }
-            },
-            passThrough: true,
-            xforward: true
-          }
-        }
-      })
-
-      // Application API routes
-      server.route([
-        createApplication,
-        completeApplication,
-        startApplication,
-        getAllApplications,
-        getCounts,
-        getApplicationsSummaryByStatus,
-        getApplicationSummary,
-        searchApplications, // Must come before getApplicationById to avoid route conflict
-        getApplicationById
-      ])
-
-      // Appliance API routes
-      server.route([
-        createAppliance,
-        getAllAppliances,
-        getAllAdminAppliances,
-        getAdminApplianceById,
-        getApplianceReview,
-        getApplianceById,
-        recordApplianceCheck,
-        updateApplianceReview,
-        updateApplianceVisibility,
-        updateAppliance,
-        updateCertificationStatus,
-        deleteAppliance,
-        getApplianceTypes
-      ])
-
-      // Fuel API routes
-      server.route([
-        createFuel,
-        getAllFuels,
-        getAdminFuels,
-        updateFuel,
-        deleteFuel,
-        getAdminFuelById,
-        getFuelReview,
-        updateFuelReview,
-        recordFuelCheck,
-        getFuelById,
-        updateFuelCertificationStatus,
-        updateFuelVisibility
-      ])
+      registerBaseRoutes(server)
+      registerUploadProxy(server)
+      registerApplicationRoutes(server)
+      registerApplianceRoutes(server)
+      registerFuelRoutes(server)
 
       // Admin routes (shared across resources)
       server.route([getActionHistory])

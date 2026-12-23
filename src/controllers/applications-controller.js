@@ -1,3 +1,12 @@
+import { STATUS_TO_COUNT_KEY } from './applications-counts.js'
+import {
+  APPLICATION_STATUS,
+  REVIEW_STATUS
+} from '../common/constants/statuses.js'
+import {
+  APPLIANCES_COLLECTION,
+  APPLICATIONS_COLLECTION
+} from '../common/constants/collections.js'
 import {
   generateNextId,
   getFullAddress
@@ -10,15 +19,28 @@ import {
 import {
   getItemsCollectionName,
   getItemNameField,
-  validateApplicationType
+  validateApplicationType,
+  unknownTypeResponse
 } from '../common/helpers/application-type.js'
 import {
   ensureLogger,
-  getCompleteApplicationIds,
   APPLICATION_NOT_FOUND,
   MONGO_ILLEGAL_OPERATION_CODE,
-  ID_PATTERN
+  ID_PATTERN,
+  NEWEST_FIRST,
+  notFoundResult
 } from '../common/helpers/controller-utils.js'
+
+function isTransactionUnsupported(error) {
+  const message = (error.message || '').toLowerCase()
+  return (
+    message.includes('transaction') ||
+    message.includes('replica set') ||
+    message.includes('mongos') ||
+    error.code === MONGO_ILLEGAL_OPERATION_CODE ||
+    error.codeName === 'IllegalOperation'
+  )
+}
 
 async function createApplication(client, db, payload, logger) {
   ensureLogger(logger)
@@ -39,13 +61,7 @@ async function createApplication(client, db, payload, logger) {
       'Transaction attempt failed'
     )
 
-    if (
-      (transactionError.message || '').toLowerCase().includes('transaction') ||
-      (transactionError.message || '').toLowerCase().includes('replica set') ||
-      (transactionError.message || '').toLowerCase().includes('mongos') ||
-      transactionError.code === MONGO_ILLEGAL_OPERATION_CODE ||
-      transactionError.codeName === 'IllegalOperation'
-    ) {
+    if (isTransactionUnsupported(transactionError)) {
       logger.warn(
         'Transactions not supported, falling back to direct operations'
       )
@@ -62,7 +78,7 @@ function buildApplication(applicationData, id) {
   return {
     id,
     type: applicationData.type,
-    status: applicationData.status || 'new',
+    status: applicationData.status || APPLICATION_STATUS.NEW,
     reviewedBy: applicationData.reviewedBy || null,
     submittedAt: applicationData.submittedAt
       ? new Date(applicationData.submittedAt)
@@ -98,7 +114,7 @@ async function insertLinkedItems(
       ...item,
       id,
       applicationId,
-      technicalReview: { status: 'new', ...item.technicalReview }
+      technicalReview: { status: REVIEW_STATUS.NEW, ...item.technicalReview }
     }
   })
 
@@ -133,7 +149,7 @@ async function performApplicationInsert(db, payload, logger, session) {
   const itemsKey = applicationData.type === 'fuel' ? 'fuels' : 'appliances'
   const items = applicationData.type === 'fuel' ? fuels : appliances
 
-  const appCollection = db.collection('Applications')
+  const appCollection = db.collection(APPLICATIONS_COLLECTION)
   const itemsCollectionName = getItemsCollectionName(applicationData.type)
 
   const lastApplication = await appCollection.findOne(
@@ -177,18 +193,24 @@ async function applicationExistsByReference(db, referenceNumber) {
     return false
   }
   const found = await db
-    .collection('Applications')
+    .collection(APPLICATIONS_COLLECTION)
     .findOne({ referenceNumber }, { projection: { _id: 1 } })
   return Boolean(found)
+}
+
+function findApplication(db, applicationId, type) {
+  return db
+    .collection(APPLICATIONS_COLLECTION)
+    .findOne({ id: applicationId, ...(type && { type }) })
 }
 
 async function getAllApplications(db, _options, logger) {
   ensureLogger(logger)
   try {
     const applications = await db
-      .collection('Applications')
+      .collection(APPLICATIONS_COLLECTION)
       .find({})
-      .sort({ submittedAt: -1, createdAt: -1 })
+      .sort(NEWEST_FIRST)
       .toArray()
     return {
       success: true,
@@ -201,75 +223,80 @@ async function getAllApplications(db, _options, logger) {
   }
 }
 
+async function findLegacyReference(db, applicationId) {
+  const legacyAppliance = await db
+    .collection(APPLIANCES_COLLECTION)
+    .findOne({ 'legacy.applicationId': applicationId })
+
+  if (!legacyAppliance) {
+    return null
+  }
+
+  return {
+    id: applicationId,
+    legacy: legacyAppliance.legacy,
+    isLegacyReference: true,
+    linkedItems: []
+  }
+}
+
+async function loadLinkedItems(db, application, logger) {
+  const collectionName = getItemsCollectionName(application.type)
+  if (!collectionName) {
+    logger.warn(`Unknown application type: ${application.type}`)
+    return []
+  }
+
+  const items = await db
+    .collection(collectionName)
+    .find({ applicationId: application.id })
+    .toArray()
+
+  const nameField = getItemNameField(application.type)
+  return nameField
+    ? items.map((item) => ({ ...item, name: item[nameField] }))
+    : items
+}
+
+function buildApplicationResponse(application, linkedItems, groupBy) {
+  const isGrouped = groupBy === 'techReviewStatus'
+
+  return {
+    ...application,
+    fullAddress: getFullAddress(linkedItems[0]),
+    linkedItems: isGrouped
+      ? groupItemsByTechReviewStatus(linkedItems)
+      : linkedItems,
+    ...(isGrouped && {
+      applicationReviewComplete: isApplicationReviewComplete(linkedItems),
+      outstandingItemCount: countOutstandingItems(linkedItems)
+    })
+  }
+}
+
 async function getApplicationById(db, applicationId, logger, groupBy) {
   ensureLogger(logger)
   try {
-    const application = await db
-      .collection('Applications')
-      .findOne({ id: applicationId })
+    const application = await findApplication(db, applicationId)
 
     if (!application) {
-      // Fallback to legacy lookup: search Appliances for legacy.applicationId match
-      const legacyAppliance = await db
-        .collection('Appliances')
-        .findOne({ 'legacy.applicationId': applicationId })
-
-      if (!legacyAppliance) {
-        return {
-          success: false,
-          message: APPLICATION_NOT_FOUND,
-          notFound: true
-        }
+      const legacyReference = await findLegacyReference(db, applicationId)
+      if (!legacyReference) {
+        return notFoundResult(APPLICATION_NOT_FOUND)
       }
-
-      // Return legacy appliance as a reference record (no linked items)
       return {
         success: true,
         message: 'Legacy application retrieved successfully',
-        data: {
-          id: applicationId,
-          legacy: legacyAppliance.legacy,
-          isLegacyReference: true,
-          linkedItems: []
-        }
+        data: legacyReference
       }
     }
 
-    let linkedItems = []
-    const collectionName = getItemsCollectionName(application.type)
-    if (collectionName) {
-      linkedItems = await db
-        .collection(collectionName)
-        .find({ applicationId })
-        .toArray()
-
-      const nameField = getItemNameField(application.type)
-      if (nameField) {
-        linkedItems = linkedItems.map((item) => ({
-          ...item,
-          name: item[nameField]
-        }))
-      }
-    } else {
-      logger.warn(`Unknown application type: ${application.type}`)
-    }
-
-    const isGrouped = groupBy === 'techReviewStatus'
+    const linkedItems = await loadLinkedItems(db, application, logger)
 
     return {
       success: true,
       message: 'Application retrieved successfully',
-      data: {
-        ...application,
-        fullAddress: getFullAddress(linkedItems[0]),
-        linkedItems: isGrouped
-          ? groupItemsByTechReviewStatus(linkedItems)
-          : linkedItems,
-        ...(isGrouped && {
-          applicationReviewComplete: isApplicationReviewComplete(linkedItems),
-          outstandingItemCount: countOutstandingItems(linkedItems)
-        })
-      }
+      data: buildApplicationResponse(application, linkedItems, groupBy)
     }
   } catch (error) {
     logger.error(error, 'Failed to fetch application')
@@ -281,7 +308,7 @@ async function searchApplications(db, { query, page = 1, limit = 20 }, logger) {
   ensureLogger(logger)
   try {
     const skip = (page - 1) * limit
-    const collection = db.collection('Applications')
+    const collection = db.collection(APPLICATIONS_COLLECTION)
 
     const searchQuery = {
       $or: [
@@ -295,7 +322,7 @@ async function searchApplications(db, { query, page = 1, limit = 20 }, logger) {
 
     const applications = await collection
       .find(searchQuery)
-      .sort({ submittedAt: -1, createdAt: -1 })
+      .sort(NEWEST_FIRST)
       .skip(skip)
       .limit(limit)
       .toArray()
@@ -314,86 +341,32 @@ async function searchApplications(db, { query, page = 1, limit = 20 }, logger) {
   }
 }
 
-async function getCounts(db, logger) {
-  ensureLogger(logger)
-  try {
-    const applicationCounts = {
-      appliance: { new: 0, inProgress: 0, records: 0 },
-      fuel: { new: 0, inProgress: 0, records: 0 }
+function groupByApplicationId(items) {
+  const groups = new Map()
+  for (const item of items) {
+    const group = groups.get(item.applicationId)
+    if (group) {
+      group.push(item)
+    } else {
+      groups.set(item.applicationId, [item])
     }
-
-    const applicationStatusCounts = await db
-      .collection('Applications')
-      .aggregate([
-        {
-          $group: {
-            _id: { type: '$type', status: '$status' },
-            count: { $sum: 1 }
-          }
-        }
-      ])
-      .toArray()
-
-    for (const row of applicationStatusCounts) {
-      const { type, status } = row._id
-      if (!applicationCounts[type]) {
-        continue
-      }
-
-      switch (status) {
-        case 'new':
-          applicationCounts[type].new = row.count
-          break
-        case 'in_progress':
-          applicationCounts[type].inProgress = row.count
-          break
-        default:
-          break
-      }
-    }
-
-    const completeAppIds = await getCompleteApplicationIds(db)
-    const filter = { applicationId: { $in: completeAppIds } }
-    const appliancesCollection = db.collection('Appliances')
-
-    const [applianceRecordCount, fuelRecordCount, legacyApplianceRecordCount] =
-      await Promise.all([
-        appliancesCollection.countDocuments(filter),
-        db.collection('Fuels').countDocuments(filter),
-        appliancesCollection.countDocuments({ isLegacyRecord: true })
-      ])
-
-    applicationCounts.appliance.records =
-      applianceRecordCount + legacyApplianceRecordCount
-    applicationCounts.fuel.records = fuelRecordCount
-
-    return {
-      success: true,
-      message: 'Application counts retrieved successfully',
-      data: applicationCounts
-    }
-  } catch (error) {
-    logger.error(error, 'Failed to fetch counts')
-    throw error
   }
+  return groups
 }
 
 async function getAllApplicationsWithAppliances(db, logger) {
   ensureLogger(logger)
   try {
     const [applications, allAppliances] = await Promise.all([
-      db.collection('Applications').find({}).toArray(),
-      db.collection('Appliances').find({}).toArray()
+      db.collection(APPLICATIONS_COLLECTION).find({}).toArray(),
+      db.collection(APPLIANCES_COLLECTION).find({}).toArray()
     ])
 
-    const combinedData = applications.map((app) => {
-      return {
-        ...app,
-        linkedItems: allAppliances.filter(
-          (appliance) => appliance.applicationId === app.id
-        )
-      }
-    })
+    const appliancesByApplication = groupByApplicationId(allAppliances)
+    const combinedData = applications.map((app) => ({
+      ...app,
+      linkedItems: appliancesByApplication.get(app.id) ?? []
+    }))
 
     logger.info(
       `Retrieved ${combinedData.length} applications with nested appliances`
@@ -410,65 +383,73 @@ async function getAllApplicationsWithAppliances(db, logger) {
   }
 }
 
+function fetchApplicationsByStatus(db, type, statuses) {
+  return db
+    .collection(APPLICATIONS_COLLECTION)
+    .find({ type, status: { $in: statuses } })
+    .sort(NEWEST_FIRST)
+    .toArray()
+}
+
+function fetchItemNames(db, { collectionName, nameField }, applicationIds) {
+  return db
+    .collection(collectionName)
+    .find({ applicationId: { $in: applicationIds } })
+    .project({ _id: 0, id: 1, applicationId: 1, [nameField]: 1 })
+    .toArray()
+}
+
+function groupByStatus(applications, items, nameField, logger) {
+  const itemsByApplication = groupByApplicationId(items)
+  const grouped = { new: [], inProgress: [] }
+
+  for (const app of applications) {
+    const key = STATUS_TO_COUNT_KEY[app.status]
+    if (!key) {
+      logger.warn(`Unknown application status: ${app.status}`)
+      continue
+    }
+
+    grouped[key].push({
+      id: app.id,
+      type: app.type,
+      status: app.status,
+      submittedAt: app.submittedAt,
+      items: (itemsByApplication.get(app.id) ?? []).map((item) => ({
+        id: item.id,
+        name: item[nameField]
+      })),
+      reviewedBy: app.reviewedBy
+    })
+  }
+
+  return grouped
+}
+
 async function getApplicationsSummaryByStatus(
   db,
   logger,
   type,
-  statuses = ['new', 'in_progress']
+  statuses = [APPLICATION_STATUS.NEW, APPLICATION_STATUS.IN_PROGRESS]
 ) {
   ensureLogger(logger)
   try {
-    const applicationTypeDetails = validateApplicationType(type, logger)
-    if (!applicationTypeDetails) {
-      return {
-        success: false,
-        message: `Unknown application type: ${type}`,
-        notFound: true
-      }
+    const details = validateApplicationType(type, logger)
+    if (!details) {
+      return unknownTypeResponse(type)
     }
 
-    const { collectionName, nameField } = applicationTypeDetails
-    const appCollection = db.collection('Applications')
-    const itemsCollection = db.collection(collectionName)
-    const applications = await appCollection
-      .find({ type, status: { $in: statuses } })
-      .sort({ submittedAt: -1, createdAt: -1 })
-      .toArray()
-
+    const applications = await fetchApplicationsByStatus(db, type, statuses)
     if (applications.length === 0) {
-      return {
-        success: true,
-        data: { new: [], inProgress: [] }
-      }
+      return { success: true, data: { new: [], inProgress: [] } }
     }
 
-    const applicationIds = applications.map((app) => app.id)
-    const items = await itemsCollection
-      .find({ applicationId: { $in: applicationIds } })
-      .project({ _id: 0, id: 1, applicationId: 1, [nameField]: 1 })
-      .toArray()
-
-    const statusToKey = { new: 'new', in_progress: 'inProgress' }
-    const result = { new: [], inProgress: [] }
-
-    for (const app of applications) {
-      const key = statusToKey[app.status]
-      if (!key) {
-        logger.warn(`Unknown application status: ${app.status}`)
-        continue
-      }
-
-      result[key].push({
-        id: app.id,
-        type: app.type,
-        status: app.status,
-        submittedAt: app.submittedAt,
-        items: items
-          .filter((item) => item.applicationId === app.id)
-          .map((item) => ({ id: item.id, name: item[nameField] })),
-        reviewedBy: app.reviewedBy
-      })
-    }
+    const items = await fetchItemNames(
+      db,
+      details,
+      applications.map((app) => app.id)
+    )
+    const result = groupByStatus(applications, items, details.nameField, logger)
 
     logger.info(
       `Found ${result.new.length} new and ${result.inProgress.length} in-progress ${type} applications`
@@ -481,73 +462,8 @@ async function getApplicationsSummaryByStatus(
   }
 }
 
-async function getApplicationSummaryById(db, applicationId, type, logger) {
-  ensureLogger(logger)
-  try {
-    const applicationTypeDetails = validateApplicationType(type, logger)
-    if (!applicationTypeDetails) {
-      return {
-        success: false,
-        message: `Unknown application type: ${type}`,
-        notFound: true
-      }
-    }
-
-    const { collectionName, nameField } = applicationTypeDetails
-
-    const [application, companyDetails, linkedItems] = await Promise.all([
-      db.collection('Applications').findOne({ id: applicationId, type }),
-      db.collection(collectionName).findOne(
-        { applicationId },
-        {
-          projection: {
-            companyName: 1,
-            companyFullAddress: 1,
-            companyAddress: 1,
-            companyContact: 1,
-            responsiblePerson: 1,
-            hasCustomerComplaintsSystem: 1,
-            fuelBagging: 1,
-            supplierType: 1
-          }
-        }
-      ),
-      db
-        .collection(collectionName)
-        .find(
-          { applicationId },
-          { projection: { id: 1, [nameField]: 1, technicalReview: 1 } }
-        )
-        .toArray()
-    ])
-
-    if (!application) {
-      return { success: false, message: APPLICATION_NOT_FOUND, notFound: true }
-    }
-
-    return {
-      success: true,
-      message: 'Application summary retrieved successfully',
-      data: {
-        id: application.id,
-        companyName: companyDetails?.companyName,
-        fullAddress: getFullAddress(companyDetails),
-        companyContact: companyDetails?.companyContact,
-        ...(type === 'fuel' && {
-          responsiblePerson: companyDetails?.responsiblePerson,
-          hasCustomerComplaintsSystem:
-            companyDetails?.hasCustomerComplaintsSystem,
-          fuelBagging: companyDetails?.fuelBagging,
-          supplierType: companyDetails?.supplierType
-        }),
-        linkedItems
-      }
-    }
-  } catch (error) {
-    logger.error(error, 'Failed to fetch application summary')
-    throw error
-  }
-}
+export { getCounts } from './applications-counts.js'
+export { getApplicationSummaryById } from './application-summary.js'
 
 export {
   createApplication,
@@ -555,8 +471,6 @@ export {
   getAllApplications,
   getApplicationById,
   searchApplications,
-  getCounts,
   getAllApplicationsWithAppliances,
-  getApplicationsSummaryByStatus,
-  getApplicationSummaryById
+  getApplicationsSummaryByStatus
 }
