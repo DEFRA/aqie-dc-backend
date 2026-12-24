@@ -100,7 +100,7 @@ export async function migrateFileToDatabase(
 }
 
 function validateMigrationInput(fileBuffer, fileName, entityType) {
-  logger.debug(
+  logger.info(
     '[MigrationService.migrateFileToDatabase] Validating migration parameters'
   )
 
@@ -120,7 +120,7 @@ function validateMigrationInput(fileBuffer, fileName, entityType) {
     )
   }
 
-  logger.debug('[MigrationService.migrateFileToDatabase] ✓ Validation passed')
+  logger.info('[MigrationService.migrateFileToDatabase] ✓ Validation passed')
 }
 
 async function writeTemporaryFile(fileBuffer, fileName) {
@@ -130,7 +130,7 @@ async function writeTemporaryFile(fileBuffer, fileName) {
   )
 
   await fs.promises.writeFile(tempFilePath, fileBuffer)
-  logger.debug(
+  logger.info(
     `[MigrationService.migrateFileToDatabase] ✓ File written to: ${tempFilePath}`
   )
 
@@ -159,11 +159,11 @@ async function closeDatabaseConnection(mongoClient) {
     return
   }
 
-  logger.debug(
+  logger.info(
     '[MigrationService.migrateFileToDatabase] Closing MongoDB connection'
   )
   await mongoClient.close()
-  logger.debug(
+  logger.info(
     '[MigrationService.migrateFileToDatabase] ✓ MongoDB connection closed'
   )
 }
@@ -175,7 +175,7 @@ async function cleanupTemporaryFile(tempFilePath) {
 
   try {
     await fs.promises.unlink(tempFilePath)
-    logger.debug(
+    logger.info(
       '[MigrationService.migrateFileToDatabase] ✓ Temporary file cleaned up'
     )
   } catch (error) {

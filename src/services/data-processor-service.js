@@ -32,7 +32,7 @@ export async function fetchFileFromS3(bucketName, fileName) {
   )
 
   try {
-    logger.debug(
+    logger.info(
       `[DataProcessorService.fetchFileFromS3] Calling S3 service to retrieve ${fileName}...`
     )
 
@@ -70,7 +70,7 @@ export async function processFile(fileBuffer) {
   )
 
   try {
-    logger.debug(
+    logger.info(
       `[DataProcessorService.processFile] File processing script - TODO: Implement CSV parsing`
     )
 
@@ -165,7 +165,7 @@ export async function processAndMigrateFile(
     const { enableMigration, entityType = 'both', verbose = false } = options
 
     // Step 1: Process file
-    logger.debug(
+    logger.info(
       `[DataProcessorService.processAndMigrateFile] Processing file: ${fileName}`
     )
     const processResult = await processFile(fileBuffer)
@@ -173,7 +173,7 @@ export async function processAndMigrateFile(
     // Step 2: Optionally migrate
     let migrationResult = null
     if (enableMigration) {
-      logger.debug(
+      logger.info(
         `[DataProcessorService.processAndMigrateFile] Migration enabled, starting migration`
       )
       migrationResult = await migrateFile(
@@ -183,7 +183,7 @@ export async function processAndMigrateFile(
         verbose
       )
     } else {
-      logger.debug(
+      logger.info(
         `[DataProcessorService.processAndMigrateFile] Migration disabled (use enableMigration flag to enable)`
       )
     }
