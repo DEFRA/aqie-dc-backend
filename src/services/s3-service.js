@@ -45,7 +45,7 @@ export const getFileFromS3 = async (bucketName, fileName) => {
   )
 
   try {
-    logger.debug(
+    logger.info(
       `[S3Service.getFileFromS3] Creating GetObjectCommand for ${fileName}`
     )
 
@@ -54,10 +54,10 @@ export const getFileFromS3 = async (bucketName, fileName) => {
       Key: fileName
     })
 
-    logger.debug(`[S3Service.getFileFromS3] Sending command to S3 client...`)
+    logger.info(`[S3Service.getFileFromS3] Sending command to S3 client...`)
     const response = await s3Client.send(command)
 
-    logger.debug(
+    logger.info(
       `[S3Service.getFileFromS3] Response received - Converting stream to buffer`
     )
 
@@ -65,7 +65,7 @@ export const getFileFromS3 = async (bucketName, fileName) => {
     const chunks = []
     for await (const chunk of response.Body) {
       chunks.push(chunk)
-      logger.debug(
+      logger.info(
         `[S3Service.getFileFromS3] Received chunk of size: ${chunk.length}`
       )
     }
@@ -100,7 +100,7 @@ export const fileExistsInS3 = async (bucketName, fileName) => {
   )
 
   try {
-    logger.debug(
+    logger.info(
       `[S3Service.fileExistsInS3] Creating HeadObjectCommand for ${fileName}`
     )
 
@@ -109,7 +109,7 @@ export const fileExistsInS3 = async (bucketName, fileName) => {
       Key: fileName
     })
 
-    logger.debug(`[S3Service.fileExistsInS3] Sending HEAD command to S3...`)
+    logger.info(`[S3Service.fileExistsInS3] Sending HEAD command to S3...`)
     await s3Client.send(command)
 
     logger.info(`[S3Service.fileExistsInS3] ✓ File exists: ${fileName}`)

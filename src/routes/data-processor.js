@@ -76,7 +76,7 @@ export async function handleProcessFile(request, h) {
   )
 
   try {
-    logger.debug(
+    logger.info(
       `[Route.processFile] [${requestId}] Validating request parameters...`
     )
 
@@ -87,7 +87,7 @@ export async function handleProcessFile(request, h) {
       return Boom.badRequest('Migration file is not configured')
     }
 
-    logger.debug(
+    logger.info(
       `[Route.processFile] [${requestId}] ✓ Request validation passed`
     )
 
@@ -97,7 +97,7 @@ export async function handleProcessFile(request, h) {
     )
     const fileBuffer = await fetchFileFromS3(bucketName, fileName)
 
-    logger.debug(
+    logger.info(
       `[Route.processFile] [${requestId}] File buffer received (${fileBuffer.length} bytes), starting processing...`
     )
 
@@ -154,7 +154,7 @@ export async function handleProcessAndMigrateFile(request, h) {
   )
 
   try {
-    logger.debug(
+    logger.info(
       `[Route.processAndMigrateFile] [${requestId}] Validating request parameters...`
     )
 
@@ -166,7 +166,7 @@ export async function handleProcessAndMigrateFile(request, h) {
       return validationError
     }
 
-    logger.debug(
+    logger.info(
       `[Route.processAndMigrateFile] [${requestId}] ✓ Request validation passed`
     )
 
@@ -176,7 +176,7 @@ export async function handleProcessAndMigrateFile(request, h) {
     )
     const fileBuffer = await fetchFileFromS3(bucketName, fileName)
 
-    logger.debug(
+    logger.info(
       `[Route.processAndMigrateFile] [${requestId}] File buffer received (${fileBuffer.length} bytes), starting processing and migration...`
     )
 
