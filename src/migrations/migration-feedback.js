@@ -11,6 +11,26 @@
 
 import { applianceSchema } from '../common/schemas/item-schema.js'
 
+// ---- Rerun guard ----
+
+// Reruns match existing records on this column, so duplicates would overwrite
+// each other; cancel before anything is written.
+export function assertUniqueColumn(rows, column) {
+  const seen = new Set()
+  for (const { row } of rows) {
+    const value = String(row[column] ?? '').trim()
+    if (!value) {
+      continue
+    }
+    if (seen.has(value)) {
+      throw new Error(
+        `Migration cancelled: "${column}" is not unique in the sheet`
+      )
+    }
+    seen.add(value)
+  }
+}
+
 // ---- Issue tracking (summary printed at the end of the run) ----
 
 // Collects the data issues found while migrating, so a summary can be printed at the end.
