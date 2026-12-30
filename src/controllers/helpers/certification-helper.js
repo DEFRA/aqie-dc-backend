@@ -1,3 +1,8 @@
+import { COUNTRY_STATUS } from '../../common/constants/statuses.js'
+import {
+  APPLIANCES_COLLECTION,
+  FUELS_COLLECTION
+} from '../../common/constants/collections.js'
 import { calculateItemStatus } from '../../common/helpers/item-status.js'
 import { COUNTRY_CERTIFICATION_FIELDS } from '../../common/helpers/certification.js'
 import {
@@ -8,12 +13,12 @@ import {
 // HETAS decides on a government's behalf here, so the history says so.
 const ITEM_CONFIG = {
   appliance: {
-    collectionName: 'Appliances',
+    collectionName: APPLIANCES_COLLECTION,
     label: 'Appliance',
     statusField: 'applianceStatus'
   },
   fuel: {
-    collectionName: 'Fuels',
+    collectionName: FUELS_COLLECTION,
     label: 'Fuel',
     statusField: 'fuelStatus'
   }
@@ -82,7 +87,7 @@ export const isValidStatusTransition = (currentStatus, newStatus) => {
 
 const readCertification = (item, certificationField, logger) => {
   const certification = item[certificationField] || {}
-  const status = certification.status || 'awaiting_decision'
+  const status = certification.status || COUNTRY_STATUS.AWAITING_DECISION
 
   if (!certification.status) {
     logger?.debug?.(

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ENTITY_CONFIG, ENTITY_TYPES } from './entity-config.js'
+import { ENTITY_CONFIG, ENTITY_TYPES } from '../entity-config.js'
 
 const { transform, buildActions } = ENTITY_CONFIG[ENTITY_TYPES.APPLIANCES]
 

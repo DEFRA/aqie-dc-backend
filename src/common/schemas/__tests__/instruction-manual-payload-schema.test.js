@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import {
   passedInstructionManualSchema,
   failedInstructionManualSchema
-} from './instruction-manual-payload-schema.js'
+} from '../instruction-manual-payload-schema.js'
 
 describe('passedInstructionManualSchema', () => {
   const validPayload = {

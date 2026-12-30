@@ -1,5 +1,8 @@
 import { validateApplicationType } from '../common/helpers/application-type.js'
-import { ensureLogger } from '../common/helpers/controller-utils.js'
+import {
+  ensureLogger,
+  notFoundResult
+} from '../common/helpers/controller-utils.js'
 
 const ITEM_LABELS = { appliance: 'Appliance', fuel: 'Fuel' }
 
@@ -41,11 +44,7 @@ async function getActionHistory(
       .findOne({ id: itemId }, { projection: { [nameField]: 1, _id: 0 } })
 
     if (!item) {
-      return {
-        success: false,
-        message: `${ITEM_LABELS[itemType]} not found`,
-        notFound: true
-      }
+      return notFoundResult(`${ITEM_LABELS[itemType]} not found`)
     }
 
     const filter = { itemId, itemType }

@@ -1,3 +1,4 @@
+import { ITEM_STATUS, REVIEW_STATUS } from '../constants/statuses.js'
 import { getItemsCollectionName } from './application-type.js'
 import { SYSTEM_ACTOR, recordAction } from './action-history.js'
 import { isItemReviewed } from './review-status.js'
@@ -23,8 +24,8 @@ export const STATUS_DRIVING_FIELDS = [
 export function resolveStatusUpdate(item, itemStatus, reviewStatus) {
   // isVisibleToPublic is left untouched for rejected items: a rejected item
   // can't be re-certified without going through review again.
-  if (reviewStatus === 'rejected') {
-    return { [itemStatus]: 'rejected' }
+  if (reviewStatus === REVIEW_STATUS.REJECTED) {
+    return { [itemStatus]: ITEM_STATUS.REJECTED }
   }
 
   // Only reached once the application is submitted, which moves every 'new'
@@ -44,19 +45,20 @@ export function resolveStatusUpdate(item, itemStatus, reviewStatus) {
   // counts as the default (true).
   if (hasCertified) {
     return {
-      [itemStatus]: item.isVisibleToPublic !== false ? 'live' : 'hidden'
+      [itemStatus]:
+        item.isVisibleToPublic !== false ? ITEM_STATUS.LIVE : ITEM_STATUS.HIDDEN
     }
   }
 
   // None certified, but at least one uncertified - hidden.
   // Visibility resets to the default so a later re-certification starts as live.
   if (hasUncertified) {
-    return { [itemStatus]: 'hidden', isVisibleToPublic: true }
+    return { [itemStatus]: ITEM_STATUS.HIDDEN, isVisibleToPublic: true }
   }
 
   // Default: none certified, all 4 still undecided - pending.
   if (allUndecided) {
-    return { [itemStatus]: 'pending', isVisibleToPublic: true }
+    return { [itemStatus]: ITEM_STATUS.PENDING, isVisibleToPublic: true }
   }
 
   // Shouldn't be reachable - every known certification status is covered
@@ -72,10 +74,10 @@ export function resolveStatusUpdate(item, itemStatus, reviewStatus) {
  * not: the item was never on the public list, or nothing happened.
  */
 const resolveVisibilityAction = (previous, next) => {
-  if (next === 'live' && previous !== 'live') {
+  if (next === ITEM_STATUS.LIVE && previous !== ITEM_STATUS.LIVE) {
     return 'liveOnPublicList'
   }
-  if (next === 'hidden' && previous === 'live') {
+  if (next === ITEM_STATUS.HIDDEN && previous === ITEM_STATUS.LIVE) {
     return 'hiddenFromPublicList'
   }
   return null
@@ -149,7 +151,7 @@ export const calculateItemStatus = async (
   )
 
   // Only the first time it goes live; later hide/re-live keeps the original date
-  if (update[itemStatus] === 'live' && !item.publishedDate) {
+  if (update[itemStatus] === ITEM_STATUS.LIVE && !item.publishedDate) {
     update.publishedDate = new Date()
     update.certificationUpdatedAt = update.publishedDate
   }

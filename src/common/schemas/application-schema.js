@@ -1,5 +1,6 @@
 import Joi from 'joi'
-import { applianceSchema, fuelSchema } from './item-schema.js'
+import { applianceSchema } from './appliance-schema.js'
+import { fuelSchema } from './fuel-schema.js'
 
 // ============================================================================
 // APPLICATION SCHEMA

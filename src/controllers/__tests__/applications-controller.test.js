@@ -1157,6 +1157,31 @@ describe('applications-controller', () => {
       expect(result.data[0].linkedItems[0].applicationId).toBe('app-1')
     })
 
+    test('keeps appliance order, shares none, and leaves unmatched ones out', async () => {
+      docs.push(
+        { id: 'app-1', type: 'appliance', status: 'new' },
+        { id: 'app-2', type: 'appliance', status: 'new' },
+        { id: 'app-3', type: 'appliance', status: 'new' }
+      )
+      applianceDocs.push(
+        { id: 'a-1', applicationId: 'app-1' },
+        { id: 'a-2', applicationId: 'app-2' },
+        { id: 'a-3', applicationId: 'app-1' },
+        { id: 'a-4' },
+        { id: 'a-5', applicationId: 'unknown' }
+      )
+
+      const result = await getAllApplicationsWithAppliances(db, mockLogger)
+      const idsFor = (appId) =>
+        result.data
+          .find((app) => app.id === appId)
+          .linkedItems.map((item) => item.id)
+
+      expect(idsFor('app-1')).toEqual(['a-1', 'a-3'])
+      expect(idsFor('app-2')).toEqual(['a-2'])
+      expect(idsFor('app-3')).toEqual([])
+    })
+
     test('handles database errors', async () => {
       collection.find.mockImplementationOnce(() => {
         throw new Error('Fetch failed')
@@ -1306,6 +1331,39 @@ describe('applications-controller', () => {
       await expect(
         getApplicationsSummaryByStatus(db, null, 'appliance')
       ).rejects.toThrow('logger is required')
+    })
+  })
+
+  describe('getApplicationsSummaryByStatus item grouping', () => {
+    test('keeps item order per application and ignores unmatched items', async () => {
+      docs.push(
+        { id: 'app-1', type: 'appliance', status: 'new' },
+        { id: 'app-2', type: 'appliance', status: 'in_progress' },
+        { id: 'app-3', type: 'appliance', status: 'new' }
+      )
+      applianceDocs.push(
+        { id: 'a-1', applicationId: 'app-1', modelName: 'A' },
+        { id: 'a-2', applicationId: 'app-2', modelName: 'B' },
+        { id: 'a-3', applicationId: 'app-1', modelName: 'C' },
+        { id: 'a-4', applicationId: 'unknown', modelName: 'D' }
+      )
+
+      const result = await getApplicationsSummaryByStatus(
+        db,
+        mockLogger,
+        'appliance'
+      )
+      const itemsFor = (list, appId) =>
+        list.find((app) => app.id === appId).items
+
+      expect(itemsFor(result.data.new, 'app-1')).toEqual([
+        { id: 'a-1', name: 'A' },
+        { id: 'a-3', name: 'C' }
+      ])
+      expect(itemsFor(result.data.inProgress, 'app-2')).toEqual([
+        { id: 'a-2', name: 'B' }
+      ])
+      expect(itemsFor(result.data.new, 'app-3')).toEqual([])
     })
   })
 

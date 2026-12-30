@@ -1,19 +1,18 @@
+import { SQS_MESSAGES_COLLECTION } from '../common/constants/collections.js'
 /**
  * SQS Messages Controller
  * Business logic for handling/storing payload (body) of SQS messages in the database for debugging and backup purposes.
  */
+import { notFoundResult } from '../common/helpers/controller-utils.js'
+
 const DUPLICATE_KEY_ERROR = 11000
 
 async function createSqsMessage(db, payload, logger) {
   try {
-    const collection = db.collection('SqsMessages')
+    const collection = db.collection(SQS_MESSAGES_COLLECTION)
 
     if (!collection) {
-      return {
-        success: false,
-        message: 'SqsMessages collection not found',
-        notFound: true
-      }
+      return notFoundResult('SqsMessages collection not found')
     }
 
     const now = new Date()
@@ -74,7 +73,7 @@ async function markMessageProcessed(
   validationWarnings = []
 ) {
   try {
-    const collection = db.collection('SqsMessages')
+    const collection = db.collection(SQS_MESSAGES_COLLECTION)
 
     const result = await collection.updateOne(
       { _id: messageId },
@@ -101,7 +100,7 @@ async function markMessageProcessed(
 // Records why a message could not be mapped so failures are queryable
 async function markMessageFailed(db, messageId, failureReason, logger) {
   try {
-    const collection = db.collection('SqsMessages')
+    const collection = db.collection(SQS_MESSAGES_COLLECTION)
 
     const result = await collection.updateOne(
       { _id: messageId },

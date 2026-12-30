@@ -1,3 +1,5 @@
+import { ITEM_STATUS } from '../common/constants/statuses.js'
+import { APPLIANCES_COLLECTION } from '../common/constants/collections.js'
 import {
   generateNextId,
   getFullAddress,
@@ -17,7 +19,8 @@ import {
   buildAdminSearchQuery,
   fetchPaginatedAdminItems,
   APPLIANCE_NOT_FOUND,
-  ID_PATTERN
+  ID_PATTERN,
+  notFoundResult
 } from '../common/helpers/controller-utils.js'
 
 /**
@@ -32,7 +35,7 @@ async function createAppliance(db, item, logger) {
   }
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
 
     const now = new Date()
 
@@ -103,7 +106,7 @@ function buildPublicSearchQuery({
   fuelsAllowed = [],
   applianceType = []
 }) {
-  const conditions = [{ applianceStatus: 'live' }]
+  const conditions = [{ applianceStatus: ITEM_STATUS.LIVE }]
 
   const terms = query
     .split(',')
@@ -163,7 +166,7 @@ async function getAllAppliances(
 ) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
     const searchQuery = buildPublicSearchQuery(filters)
     const cursor = collection.find(searchQuery).sort({ createdAt: -1 })
 
@@ -171,7 +174,7 @@ async function getAllAppliances(
       const allAppliances = await cursor.toArray()
       return {
         success: true,
-        data: allAppliances.map((item) => mapApplianceSummary(item))
+        data: allAppliances.map(mapApplianceSummary)
       }
     }
 
@@ -185,7 +188,7 @@ async function getAllAppliances(
 
     return {
       success: true,
-      data: appliances.map((item) => mapApplianceSummary(item)),
+      data: appliances.map(mapApplianceSummary),
       pagination: {
         page,
         limit,
@@ -205,15 +208,14 @@ async function getAllAppliances(
 async function getApplianceById(db, id, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
-    const item = await collection.findOne({ id, applianceStatus: 'live' })
+    const collection = db.collection(APPLIANCES_COLLECTION)
+    const item = await collection.findOne({
+      id,
+      applianceStatus: ITEM_STATUS.LIVE
+    })
 
     if (!item) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     return {
@@ -237,7 +239,7 @@ async function getApplianceById(db, id, logger) {
 async function updateAppliance(db, id, updates, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
     const now = new Date()
 
     const result = await collection.updateOne(
@@ -246,7 +248,7 @@ async function updateAppliance(db, id, updates, logger) {
     )
 
     if (result.matchedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     const updated = await collection.findOne({ id })
@@ -265,11 +267,11 @@ async function updateAppliance(db, id, updates, logger) {
 async function deleteAppliance(db, id, logger) {
   ensureLogger(logger)
   try {
-    const collection = db.collection('Appliances')
+    const collection = db.collection(APPLIANCES_COLLECTION)
     const result = await collection.deleteOne({ id })
 
     if (result.deletedCount === 0) {
-      return { notFound: true }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     logger.info(`Appliance deleted: ${id}`)
@@ -306,7 +308,7 @@ async function getAllAdminAppliances(
     })
 
     return await fetchPaginatedAdminItems(
-      db.collection('Appliances'),
+      db.collection(APPLIANCES_COLLECTION),
       searchQuery,
       {
         page,
@@ -314,7 +316,7 @@ async function getAllAdminAppliances(
         mapItem: (item) => ({
           id: item.id || '',
           name: item.modelName || '',
-          status: item.applianceStatus || 'pending'
+          status: item.applianceStatus || ITEM_STATUS.PENDING
         })
       }
     )
@@ -324,42 +326,40 @@ async function getAllAdminAppliances(
   }
 }
 
+const ADMIN_APPLIANCE_PROJECTION = {
+  _id: 0,
+  id: 1,
+  modelName: 1,
+  modelNumber: 1,
+  applicationId: 1,
+  isLegacyRecord: 1,
+  isVisibleToPublic: 1,
+  englandCertification: 1,
+  scotlandCertification: 1,
+  walesCertification: 1,
+  nIrelandCertification: 1,
+  applianceStatus: 1,
+  technicalReview: 1,
+  instructionManual: 1,
+  servicingManual: 1,
+  legacy: 1
+}
+
 /**
 - Admin: get a single appliance record for the admin frontend
  */
 async function getAdminApplianceById(db, id, logger) {
   ensureLogger(logger)
   try {
-    const item = await db.collection('Appliances').findOne(
+    const item = await db.collection(APPLIANCES_COLLECTION).findOne(
       { id },
       {
-        projection: {
-          _id: 0,
-          id: 1,
-          modelName: 1,
-          modelNumber: 1,
-          applicationId: 1,
-          isLegacyRecord: 1,
-          isVisibleToPublic: 1,
-          englandCertification: 1,
-          scotlandCertification: 1,
-          walesCertification: 1,
-          nIrelandCertification: 1,
-          applianceStatus: 1,
-          technicalReview: 1,
-          instructionManual: 1,
-          servicingManual: 1,
-          legacy: 1
-        }
+        projection: ADMIN_APPLIANCE_PROJECTION
       }
     )
 
     if (!item) {
-      return {
-        success: false,
-        message: APPLIANCE_NOT_FOUND,
-        notFound: true
-      }
+      return notFoundResult(APPLIANCE_NOT_FOUND)
     }
 
     const certifications = mapCertifications(item)

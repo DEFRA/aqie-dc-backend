@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { testResultsSchema } from './test-report-payload-schema.js'
+import { testResultsSchema } from '../test-report-payload-schema.js'
 
 describe('testResultsSchema', () => {
   const validPayload = {

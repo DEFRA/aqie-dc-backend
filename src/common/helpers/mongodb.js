@@ -1,3 +1,8 @@
+import {
+  APPLICATIONS_COLLECTION,
+  APPLIANCES_COLLECTION,
+  FUELS_COLLECTION
+} from '../constants/collections.js'
 import { MongoClient } from 'mongodb'
 import { LockManager } from 'mongo-locks'
 import { setupAppliancesAndFuels } from '../../migrations/setup-appliances-fuels.js'
@@ -58,11 +63,13 @@ async function createIndexes(db, logger) {
 
   // Public finder: live appliances listed newest first (idempotent on every start)
   await db
-    .collection('Appliances')
+    .collection(APPLIANCES_COLLECTION)
     .createIndex({ applianceStatus: 1, createdAt: -1 })
 
   // Public finder: live fuels listed newest first (idempotent on every start)
-  await db.collection('Fuels').createIndex({ fuelStatus: 1, createdAt: -1 })
+  await db
+    .collection(FUELS_COLLECTION)
+    .createIndex({ fuelStatus: 1, createdAt: -1 })
 }
 
 async function ensureAppliancesAndFuelsCollections(db, logger) {
@@ -70,9 +77,9 @@ async function ensureAppliancesAndFuelsCollections(db, logger) {
     const collections = await db.listCollections().toArray()
     const collectionNames = collections.map((c) => c.name)
 
-    const hasAppliances = collectionNames.includes('Appliances')
-    const hasFuels = collectionNames.includes('Fuels')
-    const hasApplications = collectionNames.includes('Applications')
+    const hasAppliances = collectionNames.includes(APPLIANCES_COLLECTION)
+    const hasFuels = collectionNames.includes(FUELS_COLLECTION)
+    const hasApplications = collectionNames.includes(APPLICATIONS_COLLECTION)
     const hasApplianceTypes = collectionNames.includes('ApplianceTypes')
 
     // Setup Appliances and Fuels

@@ -9,10 +9,11 @@ import { createResultHandler } from '../../common/helpers/route-response.js'
 
 const MAX_QUERY_LENGTH = 50
 const MAX_LIMIT = 100
+const MAX_FILTER_LENGTH = 50
 
 const filterList = (description) =>
   Joi.array()
-    .items(Joi.string().trim().lowercase().max(50))
+    .items(Joi.string().trim().lowercase().max(MAX_FILTER_LENGTH))
     .single()
     .default([])
     .description(description)
