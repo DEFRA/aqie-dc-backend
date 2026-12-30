@@ -221,6 +221,11 @@ describe('appliances-controller', () => {
             applianceType: 'boiler',
             modelNumber: 'M123',
             permittedFuels: 'Wood, Coal',
+            companyAddress: {
+              line1: '1 High St',
+              city: 'Leeds',
+              postcode: 'LS1 1AA'
+            },
             ...certifiedInEngland
           }
         ])
@@ -237,6 +242,7 @@ describe('appliances-controller', () => {
       expect(summary.type).toBe('boiler')
       expect(summary.modelNumber).toBe('M123')
       expect(summary.certifiedCountries).toEqual(['England'])
+      expect(summary.fullAddress).toEqual(['1 High St', 'Leeds', 'LS1 1AA'])
     })
 
     test('handles fuels array correctly', async () => {

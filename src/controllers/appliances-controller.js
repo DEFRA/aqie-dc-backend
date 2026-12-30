@@ -86,7 +86,8 @@ function mapApplianceSummary(item) {
     permittedFuels: item.permittedFuels || '',
     type: item.applianceType,
     modelNumber: item.modelNumber,
-    certifiedCountries: findCertified(item)
+    certifiedCountries: findCertified(item),
+    fullAddress: getFullAddress(item)
   }
 }
 
