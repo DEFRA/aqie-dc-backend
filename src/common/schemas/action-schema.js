@@ -71,7 +71,10 @@ export const actionSchema = Joi.object({
   }).required(),
   completedAt: Joi.date()
     .required()
-    .description('Date and time the action was completed')
+    .description('Date and time the action was completed'),
+  isLegacyRecord: Joi.boolean()
+    .optional()
+    .description('Set on actions created by the Excel migration')
 })
   .unknown(false)
   .label('Action')

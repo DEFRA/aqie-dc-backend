@@ -1,20 +1,15 @@
 import Joi from 'joi'
 import { countryCertificationSchema } from './country-certification-schema.js'
 
-// ============================================================================
-// APPLIANCE SCHEMA
-// ============================================================================
 export const applianceSchema = Joi.object({
   id: Joi.string()
     .pattern(/^\d{4}-\d+$/)
     .description('Appliance ID (primary key) system-generated.'),
-  // Fields from DXT form input
   applicationId: Joi.string()
     .optional()
     .description(
       'Application ID (foreign key), unique identifier and display identifier (last digits) (server-generated)'
     ),
-  // Start of appliance application fields
   companyName: Joi.string().required().description('Company name'),
   isUkBased: Joi.boolean().required().description('Is the company UK based?'),
   companyFullAddress: Joi.string()
@@ -116,7 +111,6 @@ export const applianceSchema = Joi.object({
     .description(
       'When the appliance was created in our system (server-generated)'
     ),
-  // Fields from admin FE input
   testResults: Joi.object({
     ratedOutput: Joi.number()
       .min(0)
@@ -178,7 +172,6 @@ export const applianceSchema = Joi.object({
       .optional()
       .description('Instruction manual additional information')
   }).optional(),
-  //Legacy record fields (additional fields from DB migration that no longer exist in the new admin system)
   servicingManual: Joi.object({
     title: Joi.string().optional().description('Servicing manual title'),
     publicationDate: Joi.date()
@@ -189,13 +182,17 @@ export const applianceSchema = Joi.object({
   legacy: Joi.object({
     comments: Joi.array().optional().description('Legacy comments'),
     applianceId: Joi.string().optional().description('Legacy appliance ID'),
+    postId: Joi.string()
+      .optional()
+      .description(
+        'Legacy post ID, used as a unique identifier during migration of records'
+      ),
     applicationId: Joi.string().optional().description('Legacy application ID'),
     linkedApplicationIds: Joi.array()
       .items(Joi.string())
       .optional()
       .description('Legacy linked application IDs')
   }).optional(),
-  //Reviews/Certifications
   isPermittedToBurnWood: Joi.boolean()
     .required()
     .description('Whether the appliance is permitted to burn wood'),
@@ -239,7 +236,6 @@ export const applianceSchema = Joi.object({
   nIrelandCertification: countryCertificationSchema.description(
     'Northern Ireland certification status'
   ),
-  //
   updatedAt: Joi.date()
     .optional()
     .description(
@@ -251,7 +247,6 @@ export const applianceSchema = Joi.object({
     .description(
       'Last change to a country certification status; equals publishedDate until a status changes after publication'
     ),
-  // Fields for frontends
   isLegacyRecord: Joi.boolean()
     .default(false)
     .description(
@@ -260,7 +255,6 @@ export const applianceSchema = Joi.object({
   isVisibleToPublic: Joi.boolean()
     .default(true)
     .description('Should this appliance be visible to the public?'),
-  // need to put logic in to populate these fields
   publishedDate: Joi.date()
     .optional()
     .description('The earliest date of certification'),

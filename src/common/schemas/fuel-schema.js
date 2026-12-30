@@ -10,7 +10,6 @@ export const fuelSchema = Joi.object({
     .description(
       'Whether the fuel meets MSF (Manufactured Solid Fuels) criteria, indicated by Footnote 8 in England Statutory Instruments'
     ),
-  // Start of fuel application fields
   companyName: Joi.string().required().description('Manufacturer'),
   isUkBased: Joi.boolean().required().description('Is the company UK based?'),
   companyFullAddress: Joi.string()
@@ -100,7 +99,6 @@ export const fuelSchema = Joi.object({
     .default(null)
     .optional()
     .description('Additional brand names, entered as a comma-separated list'),
-  // Not sent by the DXT form: Yes when additionalBrandNames has a value, otherwise No
   hasAdditionalBrandNames: Joi.boolean()
     .when('additionalBrandNames', {
       is: Joi.string().min(1).required(),
@@ -108,7 +106,6 @@ export const fuelSchema = Joi.object({
       otherwise: Joi.boolean().default(false)
     })
     .description('Will the fuel be sold under any additional brand names?'),
-  //If a rebrand, these fields become required:
   originalFuel: Joi.object({
     manufacturer: Joi.string()
       .required()
@@ -135,7 +132,6 @@ export const fuelSchema = Joi.object({
       otherwise: Joi.optional()
     })
     .description('Original fuel details (required for rebranders)'),
-  //If a manufacturer, these fields become required:
   fuelDescription: Joi.object({
     appearance: Joi.string().required().description('Fuel description'),
     weight: Joi.string()
@@ -165,8 +161,6 @@ export const fuelSchema = Joi.object({
       otherwise: Joi.boolean().optional()
     })
     .description('Is a monitored quality control system in place?'),
-  //End of manufacturer/reseller
-  // Fields from admin FE input
   testResults: Joi.object({
     smokeEmission: Joi.number()
       .min(0)
@@ -186,13 +180,10 @@ export const fuelSchema = Joi.object({
     .description(
       'When the appliance was created in our system (server-generated)'
     ),
-  // End of fuel application fields
-  //Legacy record fields (additional fields from DB migration)
   legacy: Joi.object({
     comments: Joi.array().optional().description('Legacy comments'),
     applicationId: Joi.string().optional().description('Legacy application ID')
   }).optional(),
-  //Reviews/Certifications
   technicalReview: Joi.object({
     status: Joi.string()
       .valid('new', 'in_review', 'accepted', 'rejected')
@@ -229,7 +220,6 @@ export const fuelSchema = Joi.object({
   nIrelandCertification: countryCertificationSchema.description(
     'Northern Ireland certification status'
   ),
-  //
   updatedAt: Joi.date()
     .optional()
     .description(
@@ -257,16 +247,3 @@ export const fuelSchema = Joi.object({
     .default('pending'),
   publishedDate: Joi.date().optional().description('Published date')
 }).label('Fuel')
-
-// ============================================================================
-// NULL / EMPTY STRING BEHAVIOUR
-// Validation never blocks the save (see create-application.js): the Joi `value`
-// is what gets stored, and any `error` only becomes a validationWarning.
-//
-// Optional strings use .allow(null).empty('').default(null), so:
-//   null    -> stored as null
-//   ''      -> stored as null
-//   absent  -> stored as null
-// Required fields are unchanged: absent, null or '' gives a warning and the
-// value is stored as received.
-// ============================================================================

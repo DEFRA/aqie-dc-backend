@@ -6,6 +6,7 @@
 import ExcelJS from 'exceljs'
 import { ENTITY_CONFIG } from '../common/helpers/entity-config.js'
 import {
+  assertUniqueColumn,
   printMappingReport,
   printMigrationIssueSummary,
   reportImportedRow,
@@ -14,6 +15,12 @@ import {
   reportValidationError,
   resetMigrationIssues
 } from './migration-feedback.js'
+import {
+  QUARANTINE_REASONS,
+  finishRun,
+  quarantineRow,
+  startRun
+} from './migration-quarantine.js'
 
 const HEADER_ROW = 1
 
@@ -79,94 +86,250 @@ async function readSheetRows(filePath, sheetName) {
   return rows
 }
 
-async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
-  const { collectionName, transform, uniqueKey } = entityConfig
-  const actualSheetName = sheetName || entityConfig.defaultSheetName
-  const results = {
+function createImportResults(collectionName) {
+  return {
     entity: collectionName,
     inserted: 0,
     updated: 0,
     skipped: 0,
+    rowsRead: 0,
     actionsCreated: 0,
     errors: []
   }
+}
+
+async function getLastId(collection, entityConfig) {
+  const { generateId, idPattern, uniqueKey } = entityConfig
+  if (!generateId) {
+    return null
+  }
+
+  const last = await collection.findOne(
+    { [uniqueKey]: { $regex: idPattern } },
+    { sort: { _id: -1 }, projection: { [uniqueKey]: 1 } }
+  )
+  return last?.[uniqueKey] ?? null
+}
+
+async function findPreviousRecord(collection, entityConfig, row) {
+  const { rerunKeyField, rerunKeyColumn, uniqueKey } = entityConfig
+  if (!rerunKeyField) {
+    return null
+  }
+
+  const rerunKeyValue = String(row[rerunKeyColumn] ?? '').trim()
+  if (!rerunKeyValue) {
+    return null
+  }
+
+  return collection.findOne(
+    { [rerunKeyField]: rerunKeyValue },
+    { projection: { [uniqueKey]: 1 } }
+  )
+}
+
+async function quarantineMissingKey({
+  db,
+  run,
+  collectionName,
+  actualSheetName,
+  rowNumber,
+  row,
+  document,
+  uniqueKey,
+  results
+}) {
+  const error = new Error(`Missing ${uniqueKey}`)
+  results.errors.push({ row: rowNumber, error: error.message })
+  await quarantineRow(db, run, {
+    entity: collectionName,
+    sheetName: actualSheetName,
+    rowNumber,
+    reason: QUARANTINE_REASONS.MISSING_KEY,
+    error,
+    row,
+    transformed: document
+  })
+  results.skipped++
+}
+
+async function upsertDocument(
+  db,
+  collection,
+  entityConfig,
+  row,
+  document,
+  results
+) {
+  const { uniqueKey } = entityConfig
+  const filter = { [uniqueKey]: document[uniqueKey] }
+  const existing = await collection.findOne(filter)
+
+  if (existing) {
+    const { createdAt, ...updateDoc } = document
+    await collection.updateOne(filter, {
+      $set: updateDoc,
+      $setOnInsert: { createdAt: existing.createdAt }
+    })
+    results.updated++
+  } else {
+    await collection.insertOne(document)
+    results.inserted++
+  }
+
+  const actions = entityConfig.buildActions?.(row, document) ?? []
+  if (existing && entityConfig.buildActions) {
+    await db
+      .collection('Actions')
+      .deleteMany({ itemId: document[uniqueKey], isLegacyRecord: true })
+  }
+  if (actions.length > 0) {
+    await db.collection('Actions').insertMany(actions)
+    results.actionsCreated += actions.length
+  }
+}
+
+async function handleRowError({
+  db,
+  run,
+  collectionName,
+  actualSheetName,
+  rowNumber,
+  row,
+  document,
+  error,
+  results
+}) {
+  if (error.errInfo?.details) {
+    reportValidationError(collectionName, rowNumber, error.errInfo.details)
+  }
+  results.errors.push({ row: rowNumber, error: error.message })
+  await quarantineRow(db, run, {
+    entity: collectionName,
+    sheetName: actualSheetName,
+    rowNumber,
+    reason: error.errInfo?.details
+      ? QUARANTINE_REASONS.VALIDATION_FAILED
+      : QUARANTINE_REASONS.DB_ERROR,
+    error,
+    row,
+    transformed: document
+  })
+  results.skipped++
+}
+
+async function processImportRow({
+  db,
+  collection,
+  entityConfig,
+  actualSheetName,
+  verbose,
+  run,
+  row,
+  rowNumber,
+  lastId,
+  results
+}) {
+  const { collectionName, transform, uniqueKey, generateId } = entityConfig
+  let document = null
+
+  try {
+    document = transform(row)
+    if (document === null) {
+      reportSkippedTestRecord(rowNumber)
+      results.skipped++
+      return null
+    }
+
+    const previous = await findPreviousRecord(collection, entityConfig, row)
+    const newId = generateId && !previous ? generateId({ lastId, row }) : null
+    if (previous) {
+      document[uniqueKey] = previous[uniqueKey]
+    }
+    if (!previous && newId) {
+      document[uniqueKey] = newId
+    }
+
+    if (!document[uniqueKey]) {
+      await quarantineMissingKey({
+        db,
+        run,
+        collectionName,
+        actualSheetName,
+        rowNumber,
+        row,
+        document,
+        uniqueKey,
+        results
+      })
+      return null
+    }
+
+    await upsertDocument(db, collection, entityConfig, row, document, results)
+    if (verbose) {
+      reportImportedRow(rowNumber, document[uniqueKey])
+    }
+    return newId
+  } catch (error) {
+    await handleRowError({
+      db,
+      run,
+      collectionName,
+      actualSheetName,
+      rowNumber,
+      row,
+      document,
+      error,
+      results
+    })
+    return null
+  }
+}
+
+async function importEntity(
+  db,
+  filePath,
+  entityConfig,
+  sheetName,
+  verbose,
+  run
+) {
+  const { collectionName } = entityConfig
+  const actualSheetName = sheetName || entityConfig.defaultSheetName
+  const results = createImportResults(collectionName)
 
   const rows = await readSheetRows(filePath, actualSheetName)
   if (entityConfig.compareRows) {
     rows.sort((a, b) => entityConfig.compareRows(a.row, b.row))
+  }
+  results.rowsRead = rows.length
+
+  const { rerunKeyField, rerunKeyColumn } = entityConfig
+  if (rerunKeyField) {
+    assertUniqueColumn(rows, rerunKeyColumn)
   }
   if (verbose) {
     reportSheetRows(collectionName, rows.length, actualSheetName)
   }
 
   const collection = db.collection(collectionName)
-
-  // Same scheme as the create flow: next id continues from the last stored one
-  const { generateId, idPattern } = entityConfig
-  let lastId = null
-  if (generateId) {
-    const last = await collection.findOne(
-      { [uniqueKey]: { $regex: idPattern } },
-      { sort: { _id: -1 }, projection: { [uniqueKey]: 1 } }
-    )
-    lastId = last?.[uniqueKey] ?? null
-  }
+  let lastId = await getLastId(collection, entityConfig)
 
   for (const { row, rowNumber } of rows) {
-    try {
-      const document = transform(row)
-
-      if (document === null) {
-        reportSkippedTestRecord(rowNumber)
-        results.skipped++
-        continue
-      }
-
-      // Appliances use lastId to continue the sequence; fuels derive the id from the row
-      const newId = generateId ? generateId({ lastId, row }) : null
-      if (newId) {
-        document[uniqueKey] = newId
-      }
-
-      if (!document[uniqueKey]) {
-        results.errors.push({ row: rowNumber, error: `Missing ${uniqueKey}` })
-        results.skipped++
-        continue
-      }
-
-      const filter = { [uniqueKey]: document[uniqueKey] }
-      const existing = await collection.findOne(filter)
-
-      if (existing) {
-        const { createdAt, ...updateDoc } = document
-        await collection.updateOne(filter, {
-          $set: updateDoc,
-          $setOnInsert: { createdAt: existing.createdAt }
-        })
-        results.updated++
-      } else {
-        await collection.insertOne(document)
-        results.inserted++
-
-        const actions = entityConfig.buildActions?.(row, document) ?? []
-        if (actions.length > 0) {
-          await db.collection('Actions').insertMany(actions)
-          results.actionsCreated += actions.length
-        }
-      }
-
-      if (newId) {
-        lastId = newId
-      }
-      if (verbose) {
-        reportImportedRow(rowNumber, document[uniqueKey])
-      }
-    } catch (error) {
-      if (error.errInfo?.details) {
-        reportValidationError(collectionName, rowNumber, error.errInfo.details)
-      }
-      results.errors.push({ row: rowNumber, error: error.message })
-      results.skipped++
+    const newId = await processImportRow({
+      db,
+      collection,
+      entityConfig,
+      actualSheetName,
+      verbose,
+      run,
+      row,
+      rowNumber,
+      lastId,
+      results
+    })
+    if (newId) {
+      lastId = newId
     }
   }
 
@@ -174,15 +337,18 @@ async function importEntity(db, filePath, entityConfig, sheetName, verbose) {
 }
 
 /**
+ * Rows that cannot be loaded are written to MigrationQuarantine and a run
+ * summary to MigrationRuns (see migration-quarantine.js).
  * @param {Object} db - MongoDB database instance
  * @param {string} filePath - Path to the .xlsx file
  * @param {Array<{type: string, sheetName?: string}>} entities
- * @param {{verbose?: boolean}} options
+ * @param {{verbose?: boolean, mode?: string, sourceFile?: string}} options
  */
 export async function importFromExcel(db, filePath, entities, options = {}) {
-  const { verbose = false } = options
+  const { verbose = false, mode = 'run', sourceFile = filePath } = options
   const allResults = []
   resetMigrationIssues()
+  const run = await startRun(db, { sourceFile, mode })
   for (const { type, sheetName } of entities) {
     const entityConfig = ENTITY_CONFIG[type]
 
@@ -199,7 +365,7 @@ export async function importFromExcel(db, filePath, entities, options = {}) {
 
     try {
       allResults.push(
-        await importEntity(db, filePath, entityConfig, sheetName, verbose)
+        await importEntity(db, filePath, entityConfig, sheetName, verbose, run)
       )
     } catch (error) {
       allResults.push({
@@ -213,6 +379,7 @@ export async function importFromExcel(db, filePath, entities, options = {}) {
   }
 
   printMigrationIssueSummary()
+  await finishRun(db, run, allResults)
 
   // TEMPORARY (dry-run feedback): remove with migration-feedback.js
   if (entities.some(({ type }) => type === 'appliances')) {

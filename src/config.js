@@ -144,12 +144,6 @@ const config = convict({
           : `https://cdp-uploader.${cdpEnvironment}.cdp-int.defra.cloud`,
       env: 'CDP_UPLOADER_URL'
     },
-    s3Bucket: {
-      doc: 'S3 bucket for uploaded files',
-      format: String,
-      default: 'dev-aqie-dc-uploads-c63f2',
-      env: 'CDP_UPLOADER_S3_BUCKET'
-    },
     s3Prefix: {
       doc: 'S3 prefix (folder) for uploaded files',
       format: String,
@@ -179,6 +173,27 @@ const config = convict({
     sensitive: true,
     env: 'CDP_X_API_KEY'
   },
+  migration: {
+    enabled: {
+      doc: 'Enable migration after the S3 file is processed',
+      format: Boolean,
+      default: false,
+      env: 'ENABLE_MIGRATION'
+    },
+    fileName: {
+      doc: 'Name of the Excel file in S3 that is migrated from',
+      format: '*',
+      default: '',
+      sensitive: true,
+      env: 'MIGRATION_FILE_NAME'
+    },
+    defaultType: {
+      doc: 'Default entity type to migrate (appliances, fuels, both)',
+      format: ['appliances', 'fuels', 'both'],
+      default: 'both',
+      env: 'MIGRATION_ENTITY_TYPE'
+    }
+  },
   aws: {
     region: {
       doc: 'AWS region',
@@ -205,6 +220,14 @@ const config = convict({
         format: String,
         default: 'http://localhost:4566',
         env: 'AWS_SQS_ENDPOINT'
+      }
+    },
+    s3: {
+      bucket: {
+        doc: 'S3 bucket for uploaded and migrated files',
+        format: String,
+        default: '',
+        env: 'CDP_UPLOADER_S3_BUCKET'
       }
     }
   }

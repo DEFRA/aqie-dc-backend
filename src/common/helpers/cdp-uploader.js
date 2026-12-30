@@ -21,7 +21,7 @@ export async function initiateCdpUpload(options = {}) {
   } = options
 
   const cdpUploaderUrl = config.get('cdpUploader.url')
-  const s3Bucket = config.get('cdpUploader.s3Bucket')
+  const s3Bucket = config.get('aws.s3.bucket')
   const maxFileSize = config.get('cdpUploader.maxFileSize')
   const mimeTypes = config.get('cdpUploader.allowedMimeTypes')
   const serviceName = config.get('serviceName')
