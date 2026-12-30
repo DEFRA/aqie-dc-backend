@@ -5,7 +5,11 @@ export function getNextUtcPollTime(now = new Date()) {
   next.setUTCSeconds(0, 0)
 
   const remainder = next.getUTCMinutes() % 15
-  if (remainder === 0 && now.getUTCSeconds() === 0 && now.getUTCMilliseconds() === 0) {
+  if (
+    remainder === 0 &&
+    now.getUTCSeconds() === 0 &&
+    now.getUTCMilliseconds() === 0
+  ) {
     return next
   }
 
@@ -25,29 +29,35 @@ export default {
       }
 
       const nextPoll = getNextUtcPollTime()
-      timer = setTimeout(async () => {
-        const slot = nextPoll.toISOString().slice(0, 16)
+      timer = setTimeout(
+        async () => {
+          const slot = nextPoll.toISOString().slice(0, 16)
 
-        try {
-          const lock = await server.locker.lock(`sqs-poll:${slot}`)
-          if (!lock) {
-            server.logger?.info(
-              { slot },
-              'SQS poll skipped because another backend instance holds the slot'
-            )
-          } else {
-            try {
-              await main(server)
-            } finally {
-              await lock.free()
+          try {
+            const lock = await server.locker.lock(`sqs-poll:${slot}`)
+            if (!lock) {
+              server.logger?.info(
+                { slot },
+                'SQS poll skipped because another backend instance holds the slot'
+              )
+            } else {
+              try {
+                await main(server)
+              } finally {
+                await lock.free()
+              }
             }
+          } catch (error) {
+            server.logger?.error(
+              { err: error, slot },
+              'Scheduled SQS poll failed'
+            )
+          } finally {
+            scheduleNextPoll()
           }
-        } catch (error) {
-          server.logger?.error({ err: error, slot }, 'Scheduled SQS poll failed')
-        } finally {
-          scheduleNextPoll()
-        }
-      }, Math.max(0, nextPoll.getTime() - Date.now()))
+        },
+        Math.max(0, nextPoll.getTime() - Date.now())
+      )
     }
 
     server.events.on('start', () => {

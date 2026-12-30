@@ -31,10 +31,12 @@ describe('SQS UTC scheduler', () => {
   })
 
   test('calculates UTC quarter-hour boundaries', () => {
-    expect(getNextUtcPollTime(new Date('2026-12-30T12:10:00.000Z')).toISOString())
-      .toBe('2026-12-30T12:15:00.000Z')
-    expect(getNextUtcPollTime(new Date('2026-12-30T12:15:00.000Z')).toISOString())
-      .toBe('2026-12-30T12:15:00.000Z')
+    expect(
+      getNextUtcPollTime(new Date('2026-12-30T12:10:00.000Z')).toISOString()
+    ).toBe('2026-12-30T12:15:00.000Z')
+    expect(
+      getNextUtcPollTime(new Date('2026-12-30T12:15:00.000Z')).toISOString()
+    ).toBe('2026-12-30T12:15:00.000Z')
   })
 
   test('polls at the next boundary and frees the slot lock', async () => {
