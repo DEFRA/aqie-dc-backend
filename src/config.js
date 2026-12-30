@@ -213,6 +213,12 @@ const config = convict({
         format: String,
         default: 'http://localhost:4566',
         env: 'AWS_SQS_ENDPOINT'
+      },
+      pollIntervalMinutes: {
+        doc: 'Minutes between scheduled SQS polls, aligned to UTC boundaries',
+        format: 'nat',
+        default: 15,
+        env: 'AWS_SQS_POLL_INTERVAL_MINUTES'
       }
     },
     s3: {

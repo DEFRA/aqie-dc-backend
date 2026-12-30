@@ -1,12 +1,12 @@
 import { main, sqsClient } from '../sqs/client.js'
-
-const POLL_INTERVAL_MINUTES = 15
+import { config } from '../config.js'
 
 export function getNextUtcPollTime(now = new Date()) {
+  const intervalMinutes = config.get('aws.sqs.pollIntervalMinutes')
   const next = new Date(now)
   next.setUTCSeconds(0, 0)
 
-  const remainder = next.getUTCMinutes() % POLL_INTERVAL_MINUTES
+  const remainder = next.getUTCMinutes() % intervalMinutes
   if (
     remainder === 0 &&
     now.getUTCSeconds() === 0 &&
@@ -15,7 +15,7 @@ export function getNextUtcPollTime(now = new Date()) {
     return next
   }
 
-  next.setUTCMinutes(next.getUTCMinutes() + (POLL_INTERVAL_MINUTES - remainder))
+  next.setUTCMinutes(next.getUTCMinutes() + (intervalMinutes - remainder))
   return next
 }
 
