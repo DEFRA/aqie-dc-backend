@@ -202,13 +202,6 @@ const config = convict({
       env: 'AWS_REGION'
     },
     sqs: {
-      //in minutes
-      pollIntervalMins: {
-        doc: 'SQS poll interval in minutes',
-        format: Number,
-        default: 15,
-        env: 'AWS_SQS_POLL_INTERVAL_MINUTES'
-      },
       queueName: {
         doc: 'SQS queue name',
         format: String,
