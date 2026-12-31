@@ -13,7 +13,7 @@ import { failAction } from './common/helpers/fail-action.js'
 import { pulse } from './common/helpers/pulse.js'
 import { requestTracing } from './common/helpers/request-tracing.js'
 import { setupProxy } from './common/helpers/proxy/setup-proxy.js'
-import sqsConsumer from './plugins/sqs-consumer.js'
+import sqsScheduler from './plugins/sqs-scheduler.js'
 
 async function createServer() {
   setupProxy()
@@ -79,7 +79,7 @@ async function createServer() {
       options: config.get('mongo')
     },
     router,
-    sqsConsumer
+    sqsScheduler
   ])
 
   return server
